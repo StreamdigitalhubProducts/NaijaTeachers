@@ -1,0 +1,231 @@
+import { Link } from "react-router";
+import { Button } from "../components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
+import { Progress } from "../components/ui/progress";
+import { Badge } from "../components/ui/badge";
+import { GraduationCap, BookOpen, Trophy, TrendingUp, LogOut, Play, CheckCircle2 } from "lucide-react";
+import { useApi } from "../../hooks/useApi";
+
+export default function StudentDashboard() {
+  const { data: dashboardData, isLoading } = useApi<any>('/student/dashboard');
+
+  const studentInfo = dashboardData?.studentInfo || {
+    name: "Student",
+    grade: "",
+    totalCourses: 0,
+    completedCourses: 0,
+    overallProgress: 0,
+  };
+
+  const enrolledCourses = dashboardData?.enrolledCourses || [];
+  const achievements = dashboardData?.achievements || [];
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <header className="bg-white border-b sticky top-0 z-10">
+        <div className="container mx-auto px-4 py-4">
+          <div className="flex items-center justify-between">
+            <Link to="/" className="flex items-center gap-2">
+              <GraduationCap className="h-6 w-6 text-green-600" />
+              <span className="font-bold text-lg">NaijaTeachers</span>
+            </Link>
+
+            <div className="flex items-center gap-4">
+              <div className="text-right hidden md:block">
+                <p className="text-sm font-semibold">{studentInfo.name}</p>
+                <p className="text-xs text-gray-500">{studentInfo.grade}</p>
+              </div>
+              <Button variant="outline" size="sm" asChild>
+                <Link to="/login">
+                  <LogOut className="h-4 w-4 mr-2" />
+                  Logout
+                </Link>
+              </Button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <div className="container mx-auto px-4 py-8">
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold mb-2">Welcome back, {studentInfo.name.split(' ')[0]}! 📚</h1>
+          <p className="text-gray-600">Continue your learning journey</p>
+        </div>
+
+        {/* Stats */}
+        <div className="grid md:grid-cols-4 gap-4 mb-8">
+          <Card>
+            <CardContent className="pt-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm text-gray-600">Enrolled Courses</p>
+                  <p className="text-2xl font-bold">{studentInfo.totalCourses}</p>
+                </div>
+                <BookOpen className="h-8 w-8 text-blue-600" />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="pt-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm text-gray-600">Completed</p>
+                  <p className="text-2xl font-bold">{studentInfo.completedCourses}</p>
+                </div>
+                <CheckCircle2 className="h-8 w-8 text-green-600" />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="pt-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm text-gray-600">Overall Progress</p>
+                  <p className="text-2xl font-bold">{studentInfo.overallProgress}%</p>
+                </div>
+                <TrendingUp className="h-8 w-8 text-purple-600" />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="pt-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm text-gray-600">Achievements</p>
+                  <p className="text-2xl font-bold">2 / 4</p>
+                </div>
+                <Trophy className="h-8 w-8 text-yellow-600" />
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="grid lg:grid-cols-3 gap-8">
+          <div className="lg:col-span-2 space-y-6">
+            {/* My Learning */}
+            <div>
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-2xl font-bold">My Learning</h2>
+                <Button variant="outline" asChild>
+                  <Link to="/courses">Browse More Courses</Link>
+                </Button>
+              </div>
+
+              <div className="space-y-4">
+                {enrolledCourses.map((course) => (
+                  <Card key={course.id}>
+                    <div className="flex gap-4 p-4">
+                      <div className="relative w-32 h-20 flex-shrink-0 rounded-lg overflow-hidden bg-gray-200">
+                        <img
+                          src={course.thumbnail}
+                          alt={course.title}
+                          className="w-full h-full object-cover"
+                        />
+                        {course.completed && (
+                          <div className="absolute inset-0 bg-green-600/90 flex items-center justify-center">
+                            <CheckCircle2 className="h-8 w-8 text-white" />
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex-1">
+                        <div className="flex items-start justify-between mb-2">
+                          <div>
+                            <h3 className="font-semibold mb-1">{course.title}</h3>
+                            <p className="text-sm text-gray-600">{course.teacher}</p>
+                          </div>
+                          {course.completed && course.certificateAvailable && (
+                            <Badge className="bg-green-600">
+                              <Trophy className="h-3 w-3 mr-1" />
+                              Certificate
+                            </Badge>
+                          )}
+                        </div>
+
+                        <div className="mb-3">
+                          <div className="flex items-center justify-between text-sm mb-1">
+                            <span className="text-gray-600">
+                              {course.lessonsCompleted} / {course.lessonsTotal} lessons
+                            </span>
+                            <span className="font-semibold">{course.progress}%</span>
+                          </div>
+                          <Progress value={course.progress} className="h-2" />
+                        </div>
+
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs text-gray-500">Last accessed: {course.lastAccessed}</span>
+                          <Button size="sm" className="bg-green-600 hover:bg-green-700" asChild>
+                            <Link to={`/learn/${course.id}`}>
+                              <Play className="h-4 w-4 mr-2" />
+                              {course.completed ? "Review" : "Continue"}
+                            </Link>
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Sidebar */}
+          <div className="space-y-6">
+            {/* Achievements */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Trophy className="h-5 w-5 text-yellow-600" />
+                  Achievements
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {achievements.map((achievement, index) => (
+                  <div
+                    key={index}
+                    className={`flex items-start gap-3 p-3 rounded-lg ${
+                      achievement.unlocked ? "bg-yellow-50 border border-yellow-200" : "bg-gray-50"
+                    }`}
+                  >
+                    <div
+                      className={`h-10 w-10 rounded-full flex items-center justify-center flex-shrink-0 ${
+                        achievement.unlocked ? "bg-yellow-400" : "bg-gray-300"
+                      }`}
+                    >
+                      <Trophy className={`h-5 w-5 ${achievement.unlocked ? "text-white" : "text-gray-500"}`} />
+                    </div>
+                    <div>
+                      <p className={`font-semibold text-sm ${achievement.unlocked ? "text-yellow-900" : "text-gray-500"}`}>
+                        {achievement.title}
+                      </p>
+                      <p className="text-xs text-gray-600">{achievement.description}</p>
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+
+            {/* Learning Streak */}
+            <Card>
+              <CardHeader>
+                <CardTitle>Learning Streak 🔥</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-center mb-4">
+                  <p className="text-4xl font-bold text-orange-600">{studentInfo.streak || 0}</p>
+                  <p className="text-sm text-gray-600">Days in a row</p>
+                </div>
+                <p className="text-xs text-center text-gray-600">
+                  Keep learning every day to maintain your streak!
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
