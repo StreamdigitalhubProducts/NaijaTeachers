@@ -4,7 +4,7 @@ import { Card, CardContent } from "../components/ui/card";
 import { Badge } from "../components/ui/badge";
 import {
   GraduationCap, Target, Eye, Heart, Shield, TrendingUp,
-  Users, BookOpen, ArrowRight, CheckCircle,
+  Users, BookOpen, ArrowRight, CheckCircle, Clock, Sparkles, Rocket, Award,
 } from "lucide-react";
 
 const VALUES = [
@@ -30,12 +30,47 @@ const VALUES = [
   },
 ];
 
-const MILESTONES = [
-  { year: "2025", event: "NaijaTeachers founded by Streamdigitalhub in Lagos" },
-  { year: "Q1 2026", event: "Platform MVP launched — Teacher & Parent registration live" },
-  { year: "Q2 2026", event: "Live tutoring sessions and course marketplace activated" },
-  { year: "Q3 2026", event: "Phase 1 target: 16 verified teachers, 80 enrolled students" },
-  { year: "2027", event: "Expansion to 10 Nigerian states and international diaspora families" },
+const JOURNEY_STEPS = [
+  {
+    phase: "Phase 1 · Research & Validation",
+    period: "Late 2025",
+    status: "Completed",
+    statusColor: "bg-green-100 text-green-800 border-green-200",
+    title: "Uncovering the Unregulated Tutoring Market",
+    desc: "Streamdigitalhub conducted extensive on-the-ground surveys with parents and teachers across Lagos, Abuja, and Ibadan. The findings were stark: parents paying steep fees with zero lesson visibility, while competent teachers were underpaid and underappreciated.",
+  },
+  {
+    phase: "Phase 2 · Platform Architecture",
+    period: "Early 2026",
+    status: "Completed",
+    statusColor: "bg-blue-100 text-blue-800 border-blue-200",
+    title: "Designing the Nigerian Accountability-First LMS",
+    desc: "Architected the core system from the ground up: mandatory TRCN license and NIN credential verification, parent guarantor accounts, real-time live video classrooms, and an automated 24-hour payment escrow safeguard.",
+  },
+  {
+    phase: "Phase 3 · Pre-Launch & Educator Vetting",
+    period: "Present Phase",
+    status: "In Active Progress",
+    statusColor: "bg-amber-100 text-amber-800 border-amber-300 ring-2 ring-amber-100 font-semibold",
+    title: "Founding Teacher Onboarding & Early Waitlist",
+    desc: "Currently assembling and thoroughly verifying our founding cohort of exceptional Nigerian educators across core STEM and Arts subjects, while welcoming early parents to secure priority access before public release.",
+  },
+  {
+    phase: "Phase 4 · Official Beta Launch",
+    period: "Upcoming Milestone",
+    status: "Coming Soon",
+    statusColor: "bg-emerald-100 text-emerald-800 border-emerald-200",
+    title: "Public Launch of Live Tutoring & Course Marketplace",
+    desc: "Rolling out live 1-on-1 tutoring sessions, parent oversight dashboards, and comprehensive NERDC/WAEC exam prep courses to registered Nigerian families nationwide.",
+  },
+  {
+    phase: "Phase 5 · National & Diaspora Expansion",
+    period: "Future Horizon",
+    status: "Vision",
+    statusColor: "bg-purple-100 text-purple-800 border-purple-200",
+    title: "Reaching All 36 States & African Diaspora Families",
+    desc: "Expanding accessible tutoring to rural and urban schools across Nigeria with low-data offline playback, and connecting Nigerian diaspora families in the UK, US, and Canada to culturally grounded home curricula.",
+  },
 ];
 
 export default function About() {
@@ -111,54 +146,74 @@ export default function About() {
       {/* Vision */}
       <section className="py-16 bg-gray-50">
         <div className="container mx-auto px-4 max-w-5xl">
-          <div className="flex items-center gap-3 mb-8">
-            <div className="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center">
-              <Eye className="h-5 w-5 text-blue-700" />
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center">
+                <Eye className="h-5 w-5 text-blue-700" />
+              </div>
+              <div>
+                <h2 className="text-2xl font-bold text-gray-900">Our Vision</h2>
+                <p className="text-xs text-gray-500 mt-0.5">The future of Nigerian education we are dedicated to building</p>
+              </div>
             </div>
-            <h2 className="text-2xl font-bold text-gray-900">Our Vision</h2>
+            <Badge className="bg-blue-50 text-blue-700 border-blue-200 text-xs w-max">
+              <Sparkles className="h-3 w-3 mr-1" />
+              Strategic Blueprint
+            </Badge>
           </div>
+
           <div className="grid md:grid-cols-3 gap-6">
             {[
               {
-                horizon: "Phase 1 · 2026",
-                color: "border-green-300 bg-green-50",
+                title: "Personalised Learning for Every Child",
+                tagline: "Quality Without Limits",
+                color: "border-green-200 bg-white hover:border-green-400",
                 badge: "bg-green-100 text-green-800",
+                icon: <BookOpen className="h-5 w-5 text-green-600" />,
                 points: [
-                  "16 verified teachers onboarded",
-                  "80 enrolled students across 4 states",
-                  "12+ published courses on the marketplace",
-                  "60+ live tutoring sessions completed",
+                  "1-on-1 tutoring customized to each student's specific learning pace",
+                  "Strict alignment with NERDC, WAEC, NECO & JAMB curriculums",
+                  "Accessible to students across all states without geographic barriers",
+                  "Closing foundational math and literacy learning gaps early",
                 ],
               },
               {
-                horizon: "Phase 2 · 2027",
-                color: "border-blue-300 bg-blue-50",
+                title: "Dignity & Fair Earning for Educators",
+                tagline: "Empowering Qualified Teachers",
+                color: "border-blue-200 bg-white hover:border-blue-400",
                 badge: "bg-blue-100 text-blue-800",
+                icon: <Award className="h-5 w-5 text-blue-600" />,
                 points: [
-                  "Expansion to 10 Nigerian states",
-                  "500+ students, 80+ teachers",
-                  "AI-powered learning recommendations",
-                  "Diaspora families (UK, USA, Canada)",
+                  "Rigorous TRCN license & degree vetting that elevates authentic professionals",
+                  "Teachers earn up to 80% from tutoring sessions and 70% from course sales",
+                  "Guaranteed, prompt payouts directly into Nigerian bank accounts",
+                  "Professional digital tools to teach, create, and scale their careers",
                 ],
               },
               {
-                horizon: "Phase 3 · 2028+",
-                color: "border-purple-300 bg-purple-50",
+                title: "Radical Transparency for Parents",
+                tagline: "Accountability on Every Naira",
+                color: "border-purple-200 bg-white hover:border-purple-400",
                 badge: "bg-purple-100 text-purple-800",
+                icon: <Shield className="h-5 w-5 text-purple-600" />,
                 points: [
-                  "Pan-African expansion (Ghana, Kenya)",
-                  "Institution partnerships (schools, NYSC)",
-                  "Government curriculum digital arm",
-                  "10,000+ active learners",
+                  "Full parent oversight with lesson feedback, recording, and attendance tracking",
+                  "24-hour payment escrow protection on every live tutoring session",
+                  "Protected guarantor model where children learn in a safe environment",
+                  "Transparent rating system based on verified student session outcomes",
                 ],
               },
-            ].map(phase => (
-              <div key={phase.horizon} className={`rounded-xl border-2 ${phase.color} p-5`}>
-                <Badge className={`${phase.badge} border-0 text-xs font-semibold mb-4`}>{phase.horizon}</Badge>
-                <ul className="space-y-2">
-                  {phase.points.map(p => (
-                    <li key={p} className="flex items-start gap-2 text-sm text-gray-700">
-                      <CheckCircle className="h-4 w-4 text-gray-400 flex-shrink-0 mt-0.5" />
+            ].map((pillar, idx) => (
+              <div key={idx} className={`rounded-xl border-2 ${pillar.color} p-6 shadow-sm transition-all`}>
+                <div className="flex items-center justify-between mb-4">
+                  <div className="p-2.5 bg-gray-50 rounded-lg">{pillar.icon}</div>
+                  <Badge className={`${pillar.badge} border-0 text-[11px] font-semibold`}>{pillar.tagline}</Badge>
+                </div>
+                <h3 className="text-base font-bold text-gray-900 mb-3">{pillar.title}</h3>
+                <ul className="space-y-2.5">
+                  {pillar.points.map((p, i) => (
+                    <li key={i} className="flex items-start gap-2 text-xs text-gray-600 leading-relaxed">
+                      <CheckCircle className="h-3.5 w-3.5 text-green-600 flex-shrink-0 mt-0.5" />
                       <span>{p}</span>
                     </li>
                   ))}
@@ -234,21 +289,49 @@ export default function About() {
         </div>
       </section>
 
-      {/* Timeline */}
+      {/* Timeline / Our Journey */}
       <section className="py-16 bg-white">
         <div className="container mx-auto px-4 max-w-3xl">
-          <h2 className="text-3xl font-bold text-center text-gray-900 mb-10">Our Journey</h2>
+          <div className="text-center mb-10">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 mb-3">
+              <Rocket className="h-3.5 w-3.5 text-amber-600" />
+              Pre-Launch Phase · In Active Development
+            </div>
+            <h2 className="text-3xl font-bold text-gray-900">Our Journey & Roadmap to Launch</h2>
+            <p className="text-sm text-gray-600 max-w-xl mx-auto mt-2">
+              From identifying the tutoring crisis in Nigerian homes to preparing our upcoming public launch, here is where we started, where we are right now, and what we are building towards.
+            </p>
+          </div>
+
           <div className="relative">
-            <div className="absolute left-5 top-0 bottom-0 w-px bg-green-200" />
+            <div className="absolute left-5 top-0 bottom-0 w-px bg-gray-200" />
             <div className="space-y-8">
-              {MILESTONES.map((m, i) => (
-                <div key={i} className="flex gap-6 relative">
-                  <div className="w-10 h-10 bg-green-600 rounded-full flex items-center justify-center flex-shrink-0 text-white text-xs font-bold z-10">
-                    {i + 1}
+              {JOURNEY_STEPS.map((step, i) => (
+                <div key={i} className="flex gap-6 relative group">
+                  <div className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 text-xs font-bold z-10 shadow-sm ${
+                    step.status === "In Active Progress"
+                      ? "bg-amber-500 text-white ring-4 ring-amber-100"
+                      : step.status === "Completed"
+                      ? "bg-green-600 text-white"
+                      : "bg-gray-100 text-gray-600 border border-gray-300"
+                  }`}>
+                    {step.status === "Completed" ? (
+                      <CheckCircle className="h-4 w-4" />
+                    ) : step.status === "In Active Progress" ? (
+                      <Clock className="h-4 w-4" />
+                    ) : (
+                      i + 1
+                    )}
                   </div>
-                  <div className="pt-1.5">
-                    <Badge className="bg-green-100 text-green-800 border-0 text-xs mb-1">{m.year}</Badge>
-                    <p className="text-gray-700 text-sm">{m.event}</p>
+                  <div className="pt-1 bg-gray-50/70 border border-gray-100 hover:border-gray-200 rounded-xl p-4 flex-1 transition-all">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                      <span className="text-xs font-mono font-medium text-gray-500">{step.period} · {step.phase}</span>
+                      <Badge variant="outline" className={`${step.statusColor} text-[11px]`}>
+                        {step.status}
+                      </Badge>
+                    </div>
+                    <h4 className="text-sm font-bold text-gray-900 mb-1">{step.title}</h4>
+                    <p className="text-xs text-gray-600 leading-relaxed">{step.desc}</p>
                   </div>
                 </div>
               ))}
