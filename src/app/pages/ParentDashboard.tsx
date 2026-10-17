@@ -7,6 +7,7 @@ import { Badge } from "../components/ui/badge";
 import { Progress } from "../components/ui/progress";
 import * as Dialog from "@radix-ui/react-dialog";
 import { toast } from "sonner";
+import UserProfileModal from "../components/UserProfileModal";
 import {
   GraduationCap, Search, BookOpen, Video, Clock, Star, User, LogOut,
   Calendar, TrendingUp, CheckCircle2, Plus, Eye, EyeOff, X, AlertCircle,
@@ -266,6 +267,7 @@ function ChildCard({ child, onRemove }: { child: Child; onRemove: (id: number) =
 
 export default function ParentDashboard() {
   const [showAddChild, setShowAddChild] = useState(false);
+  const [showProfileModal, setShowProfileModal] = useState(false);
   
   const { data: dashboardData, isLoading } = useApi<any>('/parent/dashboard');
 
@@ -292,7 +294,7 @@ export default function ParentDashboard() {
     toast.success(`${child?.name}'s account has been removed`);
   }
 
-  const parentName = dashboardData?.parentInfo?.name || "Parent";
+  const parentName = dashboardData?.parentInfo?.name || "Mrs. Adaobi Okafor";
   const parentFirstName = parentName.split(' ')[0];
 
   return (
@@ -304,13 +306,21 @@ export default function ParentDashboard() {
               <GraduationCap className="h-6 w-6 text-green-600" />
               <span className="font-bold text-lg">NaijaTeachers</span>
             </Link>
-            <div className="flex items-center gap-4">
-              <div className="text-right hidden md:block">
-                <p className="text-sm font-semibold">{parentName}</p>
-                <p className="text-xs text-gray-500">Parent Account</p>
-              </div>
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => setShowProfileModal(true)}
+                className="flex items-center gap-2.5 text-left hover:bg-gray-100 p-1.5 px-2.5 rounded-lg transition-colors border border-gray-200"
+              >
+                <div className="w-8 h-8 rounded-full bg-purple-100 text-purple-700 font-bold text-xs flex items-center justify-center">
+                  {parentFirstName.slice(0, 2).toUpperCase()}
+                </div>
+                <div className="hidden sm:block">
+                  <p className="text-sm font-semibold text-gray-800 leading-tight">{parentName}</p>
+                  <p className="text-[11px] text-purple-600 font-medium">My Profile</p>
+                </div>
+              </button>
               <Button variant="outline" size="sm" asChild>
-                <Link to="/login"><LogOut className="h-4 w-4 mr-2" />Logout</Link>
+                <Link to="/login"><LogOut className="h-4 w-4 mr-1.5" />Logout</Link>
               </Button>
             </div>
           </div>
@@ -537,6 +547,11 @@ export default function ParentDashboard() {
       </div>
 
       {showAddChild && <AddChildModal onClose={() => setShowAddChild(false)} onAdd={handleAddChild} />}
+      <UserProfileModal
+        isOpen={showProfileModal}
+        onClose={() => setShowProfileModal(false)}
+        role="parent"
+      />
     </div>
   );
 }

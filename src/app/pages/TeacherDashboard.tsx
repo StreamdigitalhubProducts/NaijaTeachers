@@ -7,10 +7,11 @@ import { Badge } from "../components/ui/badge";
 import { Progress } from "../components/ui/progress";
 import * as Dialog from "@radix-ui/react-dialog";
 import { toast } from "sonner";
+import UserProfileModal from "../components/UserProfileModal";
 import {
   GraduationCap, Wallet, Video, BookOpen, Calendar, TrendingUp,
   DollarSign, Clock, Star, CheckCircle, PlusCircle, LogOut, X,
-  Save, ThumbsUp,
+  Save, ThumbsUp, Upload, ShieldCheck, FileCheck, FileText, User
 } from "lucide-react";
 import { useApi } from "../../hooks/useApi";
 
@@ -128,6 +129,8 @@ function Stars({ n }: { n: number }) {
 
 export default function TeacherDashboard() {
   const [showAvailability, setShowAvailability] = useState(false);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [profileTab, setProfileTab] = useState<"info" | "documents" | "security">("info");
 
   const { data: dashboardData, isLoading } = useApi<any>('/teacher/dashboard');
   
@@ -159,10 +162,18 @@ export default function TeacherDashboard() {
               </Badge>
             </div>
             <div className="flex items-center gap-3">
-              <div className="text-right hidden md:block">
-                <p className="text-sm font-medium text-gray-800">Mr. Ade Olawale</p>
-                <p className="text-xs text-gray-500">Teacher Account</p>
-              </div>
+              <button
+                onClick={() => { setProfileTab("info"); setShowProfileModal(true); }}
+                className="flex items-center gap-2.5 text-left hover:bg-gray-100 p-1.5 px-2.5 rounded-lg transition-colors border border-gray-200"
+              >
+                <div className="w-8 h-8 rounded-full bg-green-100 text-green-700 font-bold text-xs flex items-center justify-center">
+                  AO
+                </div>
+                <div className="hidden sm:block">
+                  <p className="text-sm font-semibold text-gray-800 leading-tight">Mr. Ade Olawale</p>
+                  <p className="text-[11px] text-green-600 font-medium">Profile & Documents</p>
+                </div>
+              </button>
               <Button variant="outline" size="sm" asChild>
                 <Link to="/login"><LogOut className="h-4 w-4 mr-1" />Logout</Link>
               </Button>
@@ -227,8 +238,12 @@ export default function TeacherDashboard() {
         </div>
 
         <Tabs defaultValue="overview">
-          <TabsList className="mb-6">
+          <TabsList className="mb-6 flex flex-wrap gap-1">
             <TabsTrigger value="overview">Overview</TabsTrigger>
+            <TabsTrigger value="verification" className="relative">
+              Verification & Documents
+              <span className="ml-1.5 w-2 h-2 rounded-full bg-green-500 inline-block"></span>
+            </TabsTrigger>
             <TabsTrigger value="sessions">Live Sessions</TabsTrigger>
             <TabsTrigger value="courses">My Courses</TabsTrigger>
             <TabsTrigger value="earnings">Earnings</TabsTrigger>
@@ -237,6 +252,44 @@ export default function TeacherDashboard() {
 
           {/* ── OVERVIEW ── */}
           <TabsContent value="overview" className="space-y-6">
+            {/* Teacher Verification Status Card */}
+            <Card className="border-green-200 bg-gradient-to-r from-green-50 via-emerald-50 to-teal-50 shadow-sm">
+              <CardContent className="p-5">
+                <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                  <div className="flex items-start gap-3.5">
+                    <div className="w-11 h-11 rounded-xl bg-green-600 text-white flex items-center justify-center flex-shrink-0 shadow-md">
+                      <ShieldCheck className="h-6 w-6" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="font-bold text-gray-900 text-base">Teacher Verification & Documents</h3>
+                        <Badge className="bg-green-600 text-white text-xs">Verified Educator ✅</Badge>
+                      </div>
+                      <p className="text-xs text-gray-600 mt-1 max-w-xl">
+                        Your National ID/NIN, TRCN Teaching License, Degree Certificate, and CV are on file. Keep your credentials updated to maintain top ranking in tutor searches.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex gap-2 flex-shrink-0 w-full sm:w-auto">
+                    <Button
+                      onClick={() => { setProfileTab("documents"); setShowProfileModal(true); }}
+                      className="bg-green-600 hover:bg-green-700 text-white text-xs font-semibold shadow-sm"
+                    >
+                      <Upload className="h-3.5 w-3.5 mr-1.5" />
+                      Upload / Manage Documents
+                    </Button>
+                    <Button
+                      variant="outline"
+                      onClick={() => { setProfileTab("info"); setShowProfileModal(true); }}
+                      className="text-xs bg-white hover:bg-gray-50 text-gray-700 border-gray-300"
+                    >
+                      Edit Profile
+                    </Button>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
             <div className="grid md:grid-cols-2 gap-6">
               <Card>
                 <CardHeader>
@@ -507,10 +560,65 @@ export default function TeacherDashboard() {
               </CardContent>
             </Card>
           </TabsContent>
+
+          {/* ── VERIFICATION & DOCUMENTS TAB ── */}
+          <TabsContent value="verification">
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between">
+                <div>
+                  <CardTitle className="text-lg">Teacher Verification Documents</CardTitle>
+                  <CardDescription>Government ID, teaching credentials, and degrees required for compliance</CardDescription>
+                </div>
+                <Button
+                  onClick={() => { setProfileTab("documents"); setShowProfileModal(true); }}
+                  className="bg-green-600 hover:bg-green-700 text-white"
+                >
+                  <Upload className="h-4 w-4 mr-2" />
+                  Upload & Manage Documents
+                </Button>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid sm:grid-cols-2 gap-4">
+                  {[
+                    { title: "National Identity (NIN) Slip", status: "Verified", fileName: "NIN_Slip_Ade_Olawale.pdf", size: "1.4 MB" },
+                    { title: "B.Ed Mathematics Certificate", status: "Verified", fileName: "UNILAG_BEd_Certificate.pdf", size: "2.8 MB" },
+                    { title: "TRCN Teaching License", status: "Verified", fileName: "TRCN_License_2024.pdf", size: "980 KB" },
+                    { title: "Curriculum Vitae (CV)", status: "Verified", fileName: "CV_Ade_Olawale_2026.pdf", size: "620 KB" },
+                  ].map(doc => (
+                    <div key={doc.title} className="p-4 border rounded-xl bg-gray-50 flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <FileCheck className="h-8 w-8 text-green-600 flex-shrink-0" />
+                        <div>
+                          <p className="font-semibold text-sm text-gray-900">{doc.title}</p>
+                          <p className="text-xs text-gray-500 font-mono">{doc.fileName} • {doc.size}</p>
+                          <Badge className="bg-green-100 text-green-800 text-[10px] mt-1 border-green-200">
+                            {doc.status} ✅
+                          </Badge>
+                        </div>
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => { setProfileTab("documents"); setShowProfileModal(true); }}
+                      >
+                        Manage
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
         </Tabs>
       </div>
 
       {showAvailability && <AvailabilityModal onClose={() => setShowAvailability(false)} />}
+      <UserProfileModal
+        isOpen={showProfileModal}
+        onClose={() => setShowProfileModal(false)}
+        role="teacher"
+        defaultTab={profileTab}
+      />
     </div>
   );
 }

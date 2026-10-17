@@ -1,20 +1,23 @@
+import { useState } from "react";
 import { Link } from "react-router";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Progress } from "../components/ui/progress";
 import { Badge } from "../components/ui/badge";
-import { GraduationCap, BookOpen, Trophy, TrendingUp, LogOut, Play, CheckCircle2 } from "lucide-react";
+import { GraduationCap, BookOpen, Trophy, TrendingUp, LogOut, Play, CheckCircle2, User } from "lucide-react";
+import UserProfileModal from "../components/UserProfileModal";
 import { useApi } from "../../hooks/useApi";
 
 export default function StudentDashboard() {
+  const [showProfileModal, setShowProfileModal] = useState(false);
   const { data: dashboardData, isLoading } = useApi<any>('/student/dashboard');
 
   const studentInfo = dashboardData?.studentInfo || {
-    name: "Student",
-    grade: "",
-    totalCourses: 0,
-    completedCourses: 0,
-    overallProgress: 0,
+    name: "Chidi Obi",
+    grade: "SS 3 (Science)",
+    totalCourses: 3,
+    completedCourses: 1,
+    overallProgress: 78,
   };
 
   const enrolledCourses = dashboardData?.enrolledCourses || [];
@@ -30,14 +33,22 @@ export default function StudentDashboard() {
               <span className="font-bold text-lg">NaijaTeachers</span>
             </Link>
 
-            <div className="flex items-center gap-4">
-              <div className="text-right hidden md:block">
-                <p className="text-sm font-semibold">{studentInfo.name}</p>
-                <p className="text-xs text-gray-500">{studentInfo.grade}</p>
-              </div>
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => setShowProfileModal(true)}
+                className="flex items-center gap-2.5 text-left hover:bg-gray-100 p-1.5 px-2.5 rounded-lg transition-colors border border-gray-200"
+              >
+                <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-700 font-bold text-xs flex items-center justify-center">
+                  {(studentInfo.name || "CO").slice(0, 2).toUpperCase()}
+                </div>
+                <div className="hidden sm:block">
+                  <p className="text-sm font-semibold text-gray-800 leading-tight">{studentInfo.name || "Student"}</p>
+                  <p className="text-[11px] text-blue-600 font-medium">My Profile & Grade</p>
+                </div>
+              </button>
               <Button variant="outline" size="sm" asChild>
                 <Link to="/login">
-                  <LogOut className="h-4 w-4 mr-2" />
+                  <LogOut className="h-4 w-4 mr-1.5" />
                   Logout
                 </Link>
               </Button>
@@ -226,6 +237,11 @@ export default function StudentDashboard() {
           </div>
         </div>
       </div>
+      <UserProfileModal
+        isOpen={showProfileModal}
+        onClose={() => setShowProfileModal(false)}
+        role="student"
+      />
     </div>
   );
 }

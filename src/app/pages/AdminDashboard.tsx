@@ -1,16 +1,18 @@
 import { useState } from "react";
 import { Link } from "react-router";
+import { toast } from "sonner";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { Badge } from "../components/ui/badge";
 import * as Dialog from "@radix-ui/react-dialog";
+import UserProfileModal from "../components/UserProfileModal";
 import {
   GraduationCap, CheckCircle, XCircle, Users, BookOpen, DollarSign,
   TrendingUp, AlertCircle, Star, MapPin, Clock, Eye, ChevronRight,
   ArrowUpRight, ArrowDownRight, Wallet, CreditCard, BarChart2,
   UserCheck, UserX, X, Phone, Mail, Calendar, Award, Play,
-  ShieldCheck, Ban, Download, Filter, Search, RefreshCw
+  ShieldCheck, Ban, Download, Filter, Search, RefreshCw, FileCheck, FileText, Send
 } from "lucide-react";
 import { useApi } from "../../hooks/useApi";
 import {
@@ -175,8 +177,54 @@ function StatusBadge({ status }: { status: string }) {
 
 // ── Detail Modals ─────────────────────────────────────────────────────────────
 
-function TeacherDetailModal({ teacher, onClose }: { teacher: typeof allTeachers[0] | null; onClose: () => void }) {
+function TeacherDetailModal({
+  teacher,
+  onClose,
+  onApprove,
+  onReject,
+  onSuspend,
+  onReactivate,
+  onPreviewDoc,
+  onSendMessage,
+}: {
+  teacher: typeof allTeachers[0] | null;
+  onClose: () => void;
+  onApprove: (id: number) => void;
+  onReject: (id: number) => void;
+  onSuspend: (id: number) => void;
+  onReactivate: (id: number) => void;
+  onPreviewDoc: (doc: { title: string; fileName: string; size: string; status: string }) => void;
+  onSendMessage: (name: string) => void;
+}) {
   if (!teacher) return null;
+
+  const docs = [
+    {
+      title: "Government Identification (NIN)",
+      fileName: `NIN_Slip_${teacher.name.replace(/[^a-zA-Z]/g, "")}.pdf`,
+      size: "1.4 MB",
+      status: teacher.status === "verified" ? "verified" : "pending",
+    },
+    {
+      title: "Academic Degree Certificate",
+      fileName: `${teacher.qualification.split(",")[0].replace(/\s+/g, "_")}_Cert.pdf`,
+      size: "2.8 MB",
+      status: teacher.status === "verified" ? "verified" : "pending",
+    },
+    {
+      title: "TRCN Teaching Accreditation License",
+      fileName: "TRCN_License_Registration.pdf",
+      size: "950 KB",
+      status: teacher.status === "verified" ? "verified" : "pending",
+    },
+    {
+      title: "Teaching Curriculum Vitae (CV)",
+      fileName: `CV_${teacher.name.replace(/[^a-zA-Z]/g, "")}_2026.pdf`,
+      size: "620 KB",
+      status: teacher.status === "verified" ? "verified" : "pending",
+    },
+  ];
+
   return (
     <Dialog.Root open onOpenChange={onClose}>
       <Dialog.Portal>
@@ -243,23 +291,89 @@ function TeacherDetailModal({ teacher, onClose }: { teacher: typeof allTeachers[
               <p className="text-sm text-gray-700">{teacher.bio}</p>
             </div>
 
-            {teacher.status === "pending" && (
-              <div className="flex gap-3 pt-2">
-                <Button className="flex-1 bg-green-600 hover:bg-green-700">
-                  <CheckCircle className="h-4 w-4 mr-2" />Approve Teacher
-                </Button>
-                <Button variant="outline" className="flex-1 text-red-600 border-red-200 hover:bg-red-50">
-                  <XCircle className="h-4 w-4 mr-2" />Reject Application
-                </Button>
+            {/* Submitted Verification Documents Section */}
+            <div className="space-y-3 pt-3 border-t border-gray-100">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 text-green-600" />
+                  <h3 className="font-semibold text-gray-900 text-sm">Submitted Verification Documents (4 of 4)</h3>
+                </div>
+                <Badge variant="outline" className={`text-xs ${teacher.status === "verified" ? "bg-green-50 text-green-700 border-green-200" : "bg-yellow-50 text-yellow-700 border-yellow-200"}`}>
+                  {teacher.status === "verified" ? "All Verified ✅" : "Pending Admin Review ⏳"}
+                </Badge>
               </div>
-            )}
-            {teacher.status === "verified" && (
-              <div className="flex gap-3 pt-2">
-                <Button variant="outline" className="text-red-600 border-red-200 hover:bg-red-50">
-                  <Ban className="h-4 w-4 mr-2" />Suspend Teacher
-                </Button>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {docs.map(doc => (
+                  <div key={doc.title} className="p-3 bg-gray-50 border border-gray-200 rounded-lg flex items-center justify-between gap-2 hover:border-gray-300 transition-colors">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <FileCheck className="h-4 w-4 text-green-600 flex-shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-gray-900 truncate">{doc.title}</p>
+                        <p className="text-[11px] font-mono text-gray-500 truncate">{doc.fileName} • {doc.size}</p>
+                      </div>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 px-2.5 text-xs text-blue-600 border-blue-200 hover:bg-blue-50 flex-shrink-0"
+                      onClick={() => onPreviewDoc(doc)}
+                    >
+                      <Eye className="h-3 w-3 mr-1" /> View
+                    </Button>
+                  </div>
+                ))}
               </div>
-            )}
+            </div>
+
+            {/* Action Buttons */}
+            <div className="pt-2 border-t border-gray-100">
+              {teacher.status === "pending" && (
+                <div className="flex gap-3">
+                  <Button
+                    className="flex-1 bg-green-600 hover:bg-green-700 text-white font-semibold"
+                    onClick={() => onApprove(teacher.id)}
+                  >
+                    <CheckCircle className="h-4 w-4 mr-2" />Approve & Verify Credentials
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="flex-1 text-red-600 border-red-200 hover:bg-red-50 font-semibold"
+                    onClick={() => onReject(teacher.id)}
+                  >
+                    <XCircle className="h-4 w-4 mr-2" />Reject Application
+                  </Button>
+                </div>
+              )}
+              {teacher.status === "verified" && (
+                <div className="flex gap-3 items-center">
+                  <Button
+                    variant="outline"
+                    className="text-red-600 border-red-200 hover:bg-red-50"
+                    onClick={() => onSuspend(teacher.id)}
+                  >
+                    <Ban className="h-4 w-4 mr-2" />Suspend Teacher
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="text-blue-600 border-blue-200 hover:bg-blue-50 ml-auto"
+                    onClick={() => onSendMessage(teacher.name)}
+                  >
+                    <Mail className="h-4 w-4 mr-1.5" />Send Message
+                  </Button>
+                </div>
+              )}
+              {teacher.status === "suspended" && (
+                <div className="flex gap-3">
+                  <Button
+                    className="flex-1 bg-green-600 hover:bg-green-700 text-white font-semibold"
+                    onClick={() => onReactivate(teacher.id)}
+                  >
+                    <CheckCircle className="h-4 w-4 mr-2" />Re-activate Teacher Account
+                  </Button>
+                </div>
+              )}
+            </div>
           </div>
         </Dialog.Content>
       </Dialog.Portal>
@@ -267,7 +381,19 @@ function TeacherDetailModal({ teacher, onClose }: { teacher: typeof allTeachers[
   );
 }
 
-function CourseDetailModal({ course, onClose }: { course: typeof allCourses[0] | null; onClose: () => void }) {
+function CourseDetailModal({
+  course,
+  onClose,
+  onApprove,
+  onRequestRevision,
+  onUnpublish,
+}: {
+  course: typeof allCourses[0] | null;
+  onClose: () => void;
+  onApprove: (id: number) => void;
+  onRequestRevision: (id: number) => void;
+  onUnpublish: (id: number) => void;
+}) {
   if (!course) return null;
   return (
     <Dialog.Root open onOpenChange={onClose}>
@@ -319,17 +445,28 @@ function CourseDetailModal({ course, onClose }: { course: typeof allCourses[0] |
 
             {course.status === "pending" && (
               <div className="flex gap-3 pt-2">
-                <Button className="flex-1 bg-green-600 hover:bg-green-700">
-                  <CheckCircle className="h-4 w-4 mr-2" />Approve & Publish
+                <Button
+                  className="flex-1 bg-green-600 hover:bg-green-700 text-white font-semibold"
+                  onClick={() => onApprove(course.id)}
+                >
+                  <CheckCircle className="h-4 w-4 mr-2" />Approve & Publish Live
                 </Button>
-                <Button variant="outline" className="flex-1 text-red-600 border-red-200 hover:bg-red-50">
+                <Button
+                  variant="outline"
+                  className="flex-1 text-red-600 border-red-200 hover:bg-red-50 font-semibold"
+                  onClick={() => onRequestRevision(course.id)}
+                >
                   <XCircle className="h-4 w-4 mr-2" />Request Revision
                 </Button>
               </div>
             )}
             {course.status === "live" && (
               <div className="flex gap-3 pt-2">
-                <Button variant="outline" className="text-red-600 border-red-200 hover:bg-red-50">
+                <Button
+                  variant="outline"
+                  className="text-red-600 border-red-200 hover:bg-red-50"
+                  onClick={() => onUnpublish(course.id)}
+                >
                   <Ban className="h-4 w-4 mr-2" />Unpublish Course
                 </Button>
               </div>
@@ -341,7 +478,19 @@ function CourseDetailModal({ course, onClose }: { course: typeof allCourses[0] |
   );
 }
 
-function StudentDetailModal({ student, onClose }: { student: typeof allStudents[0] | null; onClose: () => void }) {
+function StudentDetailModal({
+  student,
+  onClose,
+  onResetPassword,
+  onSendMessage,
+  onToggleSuspend,
+}: {
+  student: typeof allStudents[0] | null;
+  onClose: () => void;
+  onResetPassword: (name: string, email: string) => void;
+  onSendMessage: (name: string) => void;
+  onToggleSuspend: (id: number, name: string) => void;
+}) {
   if (!student) return null;
   return (
     <Dialog.Root open onOpenChange={onClose}>
@@ -409,16 +558,36 @@ function StudentDetailModal({ student, onClose }: { student: typeof allStudents[
             <div className="border-t border-gray-100 pt-4 space-y-3">
               <p className="text-sm font-semibold text-gray-700">Account Management</p>
               <div className="grid grid-cols-2 gap-2">
-                <Button size="sm" variant="outline" className="text-blue-600 border-blue-200 hover:bg-blue-50 justify-start">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-blue-600 border-blue-200 hover:bg-blue-50 justify-start"
+                  onClick={() => onResetPassword(student.name, student.email)}
+                >
                   <UserCheck className="h-3.5 w-3.5 mr-1.5" />Reset Password
                 </Button>
-                <Button size="sm" variant="outline" className="text-purple-600 border-purple-200 hover:bg-purple-50 justify-start">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-purple-600 border-purple-200 hover:bg-purple-50 justify-start"
+                  onClick={() => onSendMessage(student.name)}
+                >
                   <Mail className="h-3.5 w-3.5 mr-1.5" />Send Message
                 </Button>
-                <Button size="sm" variant="outline" className="text-orange-600 border-orange-200 hover:bg-orange-50 justify-start">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-orange-600 border-orange-200 hover:bg-orange-50 justify-start"
+                  onClick={() => toast.info(`Viewing live session & course progress for ${student.name}`)}
+                >
                   <ShieldCheck className="h-3.5 w-3.5 mr-1.5" />View Activity
                 </Button>
-                <Button size="sm" variant="outline" className="text-red-600 border-red-200 hover:bg-red-50 justify-start">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-red-600 border-red-200 hover:bg-red-50 justify-start"
+                  onClick={() => onToggleSuspend(student.id, student.name)}
+                >
                   <Ban className="h-3.5 w-3.5 mr-1.5" />Suspend Account
                 </Button>
               </div>
@@ -430,7 +599,19 @@ function StudentDetailModal({ student, onClose }: { student: typeof allStudents[
   );
 }
 
-function ParentDetailModal({ parent, onClose }: { parent: typeof allParents[0] | null; onClose: () => void }) {
+function ParentDetailModal({
+  parent,
+  onClose,
+  onResetPassword,
+  onSendMessage,
+  onToggleSuspend,
+}: {
+  parent: typeof allParents[0] | null;
+  onClose: () => void;
+  onResetPassword: (name: string, email: string) => void;
+  onSendMessage: (name: string) => void;
+  onToggleSuspend: (id: number, name: string) => void;
+}) {
   if (!parent) return null;
   return (
     <Dialog.Root open onOpenChange={onClose}>
@@ -489,26 +670,192 @@ function ParentDetailModal({ parent, onClose }: { parent: typeof allParents[0] |
             <div className="border-t border-gray-100 pt-4 space-y-3">
               <p className="text-sm font-semibold text-gray-700">Account Management</p>
               <div className="grid grid-cols-2 gap-2">
-                <Button size="sm" variant="outline" className="text-blue-600 border-blue-200 hover:bg-blue-50 justify-start">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-blue-600 border-blue-200 hover:bg-blue-50 justify-start"
+                  onClick={() => onResetPassword(parent.name, parent.email)}
+                >
                   <UserCheck className="h-3.5 w-3.5 mr-1.5" />Reset Password
                 </Button>
-                <Button size="sm" variant="outline" className="text-purple-600 border-purple-200 hover:bg-purple-50 justify-start">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-purple-600 border-purple-200 hover:bg-purple-50 justify-start"
+                  onClick={() => onSendMessage(parent.name)}
+                >
                   <Mail className="h-3.5 w-3.5 mr-1.5" />Send Message
                 </Button>
                 {parent.status === "active" ? (
-                  <Button size="sm" variant="outline" className="text-red-600 border-red-200 hover:bg-red-50 justify-start">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="text-red-600 border-red-200 hover:bg-red-50 justify-start"
+                    onClick={() => onToggleSuspend(parent.id, parent.name)}
+                  >
                     <Ban className="h-3.5 w-3.5 mr-1.5" />Suspend Account
                   </Button>
                 ) : (
-                  <Button size="sm" variant="outline" className="text-green-600 border-green-200 hover:bg-green-50 justify-start">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="text-green-600 border-green-200 hover:bg-green-50 justify-start"
+                    onClick={() => onToggleSuspend(parent.id, parent.name)}
+                  >
                     <CheckCircle className="h-3.5 w-3.5 mr-1.5" />Activate Account
                   </Button>
                 )}
-                <Button size="sm" variant="outline" className="text-orange-600 border-orange-200 hover:bg-orange-50 justify-start">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-orange-600 border-orange-200 hover:bg-orange-50 justify-start"
+                  onClick={() => toast.info(`Viewing Paystack escrow transactions for ${parent.name}`)}
+                >
                   <CreditCard className="h-3.5 w-3.5 mr-1.5" />View Payments
                 </Button>
               </div>
             </div>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+// ── Document Preview Modal (Admin Verification) ──────────────────────────────
+
+function DocumentPreviewModal({
+  doc,
+  onClose,
+  onApprove,
+}: {
+  doc: { title: string; fileName: string; size: string; status: string } | null;
+  onClose: () => void;
+  onApprove?: () => void;
+}) {
+  if (!doc) return null;
+  return (
+    <Dialog.Root open onOpenChange={onClose}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 bg-black/60 z-[70] backdrop-blur-sm" />
+        <Dialog.Content aria-describedby={undefined} className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[70] w-full max-w-lg bg-white rounded-2xl p-6 shadow-2xl border">
+          <div className="flex items-center justify-between pb-4 border-b">
+            <div>
+              <Dialog.Title className="text-base font-bold text-gray-900">{doc.title}</Dialog.Title>
+              <p className="text-xs text-gray-500 mt-0.5 font-mono">{doc.fileName} • {doc.size}</p>
+            </div>
+            <button onClick={onClose} className="text-gray-400 hover:text-gray-700">
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          <div className="my-6 bg-slate-50 border-2 border-dashed border-slate-300 rounded-xl p-8 flex flex-col items-center justify-center text-center">
+            <div className="w-16 h-16 rounded-full bg-green-100 flex items-center justify-center text-green-700 mb-3 shadow-inner">
+              <FileCheck className="h-8 w-8" />
+            </div>
+            <p className="font-bold text-gray-800 text-sm">Official Credential Verification View</p>
+            <p className="text-xs text-gray-500 max-w-xs mt-1">Authentic government or institutional record uploaded by applicant.</p>
+            <div className="mt-4 flex items-center gap-2">
+              <Badge className="bg-green-100 text-green-800 border-green-200 text-xs">
+                File Size: {doc.size}
+              </Badge>
+              <Badge className="bg-blue-100 text-blue-800 border-blue-200 text-xs">
+                Status: {doc.status === "verified" ? "Verified ✅" : "Pending Admin Review ⏳"}
+              </Badge>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between pt-3 border-t">
+            <Button variant="outline" size="sm" onClick={() => toast.success(`Downloading ${doc.fileName}...`)}>
+              <Download className="h-4 w-4 mr-1.5" /> Download File
+            </Button>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" onClick={onClose}>Close</Button>
+              {doc.status !== "verified" && onApprove && (
+                <Button size="sm" className="bg-green-600 hover:bg-green-700 text-white" onClick={onApprove}>
+                  <CheckCircle className="h-4 w-4 mr-1.5" /> Mark Document Verified
+                </Button>
+              )}
+            </div>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+// ── Message Composer Modal ───────────────────────────────────────────────────
+
+function MessageComposerModal({
+  recipient,
+  onClose,
+}: {
+  recipient: string | null;
+  onClose: () => void;
+}) {
+  const [message, setMessage] = useState("");
+  const [channel, setChannel] = useState("all");
+
+  if (!recipient) return null;
+
+  const handleSend = () => {
+    if (!message.trim()) {
+      toast.error("Please enter a message to send");
+      return;
+    }
+    toast.success(`Notification dispatched to ${recipient} via ${channel === "all" ? "SMS (Termii) & In-App alert" : channel.toUpperCase()}!`);
+    onClose();
+  };
+
+  return (
+    <Dialog.Root open onOpenChange={onClose}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 bg-black/50 z-[70] backdrop-blur-sm" />
+        <Dialog.Content aria-describedby={undefined} className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[70] w-full max-w-lg bg-white rounded-2xl p-6 shadow-2xl border">
+          <div className="flex items-center justify-between pb-3 border-b">
+            <div>
+              <Dialog.Title className="text-base font-bold text-gray-900">Send Direct Notification</Dialog.Title>
+              <p className="text-xs text-gray-500 mt-0.5">Recipient: <span className="font-semibold text-gray-800">{recipient}</span></p>
+            </div>
+            <button onClick={onClose} className="text-gray-400 hover:text-gray-700">
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          <div className="my-4 space-y-3">
+            <div>
+              <label className="text-xs font-semibold text-gray-700 mb-1 block">Delivery Channels</label>
+              <div className="grid grid-cols-3 gap-2 text-xs">
+                {["all", "sms", "email"].map(c => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setChannel(c)}
+                    className={`py-1.5 px-3 rounded-lg border font-medium capitalize ${channel === c ? "bg-green-50 border-green-600 text-green-700" : "border-gray-200 text-gray-600"}`}
+                  >
+                    {c === "all" ? "SMS + Email" : c.toUpperCase()}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-gray-700 mb-1 block">Message Content</label>
+              <textarea
+                rows={4}
+                value={message}
+                onChange={e => setMessage(e.target.value)}
+                placeholder="Type official notification, verification feedback, or administrative message..."
+                className="w-full p-3 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2 border-t">
+            <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
+            <Button size="sm" className="bg-green-600 hover:bg-green-700 text-white" onClick={handleSend}>
+              <Send className="h-4 w-4 mr-1.5" /> Send Notification
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>
@@ -521,25 +868,117 @@ function ParentDetailModal({ parent, onClose }: { parent: typeof allParents[0] |
 export default function AdminDashboard() {
   const { data: dashboardData, isLoading } = useApi<any>('/admin/dashboard');
 
-  const teachers = dashboardData?.teachers || allTeachers;
-  const courses = dashboardData?.courses || allCourses;
-  const students = dashboardData?.students || allStudents;
-  const parents = dashboardData?.parents || allParents;
+  const [teachers, setTeachers] = useState<any[]>(dashboardData?.teachers || allTeachers);
+  const [courses, setCourses] = useState<any[]>(dashboardData?.courses || allCourses);
+  const [students, setStudents] = useState<any[]>(dashboardData?.students || allStudents);
+  const [parents, setParents] = useState<any[]>(dashboardData?.parents || allParents);
+  const [withdrawals, setWithdrawals] = useState<any[]>(pendingWithdrawals);
+  const [disputes, setDisputes] = useState<any[]>([
+    { id: "DSP-021", type: "Session Quality", student: "Chidi Obi", teacher: "Mr. Taiwo Afolabi", amount: 8000, filed: "23 Jun 2026", priority: "high", status: "open" },
+    { id: "DSP-020", type: "Refund Request", student: "Fatimah Abdullahi", teacher: "Mrs. Chinwe Udo", amount: 10000, filed: "21 Jun 2026", priority: "medium", status: "open" },
+    { id: "DSP-019", type: "No-show", student: "Amira Hassan", teacher: "Dr. Yusuf Salami", amount: 12500, filed: "19 Jun 2026", priority: "low", status: "open" },
+  ]);
 
-  const [selectedTeacher, setSelectedTeacher] = useState<typeof allTeachers[0] | null>(null);
-  const [selectedCourse, setSelectedCourse] = useState<typeof allCourses[0] | null>(null);
-  const [selectedStudent, setSelectedStudent] = useState<typeof allStudents[0] | null>(null);
-  const [selectedParent, setSelectedParent] = useState<typeof allParents[0] | null>(null);
+  const [selectedTeacher, setSelectedTeacher] = useState<any | null>(null);
+  const [selectedCourse, setSelectedCourse] = useState<any | null>(null);
+  const [selectedStudent, setSelectedStudent] = useState<any | null>(null);
+  const [selectedParent, setSelectedParent] = useState<any | null>(null);
+  const [selectedPreviewDoc, setSelectedPreviewDoc] = useState<any | null>(null);
+  const [selectedMessageRecipient, setSelectedMessageRecipient] = useState<string | null>(null);
+  const [showAdminProfile, setShowAdminProfile] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
+  // Handler functions for actions
+  const handleApproveTeacher = (id: number) => {
+    setTeachers(prev => prev.map(t => t.id === id ? { ...t, status: "verified", badge: t.badge === "None" ? "Rising" : t.badge } : t));
+    setSelectedTeacher((prev: any) => prev && prev.id === id ? { ...prev, status: "verified" } : prev);
+    toast.success("Teacher approved & verified! Full tutoring and course publishing privileges granted.");
+  };
+
+  const handleRejectTeacher = (id: number) => {
+    setTeachers(prev => prev.map(t => t.id === id ? { ...t, status: "rejected" } : t));
+    setSelectedTeacher((prev: any) => prev && prev.id === id ? { ...prev, status: "rejected" } : prev);
+    toast.error("Teacher application rejected.");
+  };
+
+  const handleSuspendTeacher = (id: number) => {
+    setTeachers(prev => prev.map(t => t.id === id ? { ...t, status: "suspended" } : t));
+    setSelectedTeacher((prev: any) => prev && prev.id === id ? { ...prev, status: "suspended" } : prev);
+    toast.warning("Teacher account has been suspended.");
+  };
+
+  const handleReactivateTeacher = (id: number) => {
+    setTeachers(prev => prev.map(t => t.id === id ? { ...t, status: "verified" } : t));
+    setSelectedTeacher((prev: any) => prev && prev.id === id ? { ...prev, status: "verified" } : prev);
+    toast.success("Teacher account has been re-activated.");
+  };
+
+  const handleApproveDoc = (doc: any) => {
+    toast.success(`${doc.title} marked as officially verified ✅`);
+    setSelectedPreviewDoc(null);
+  };
+
+  const handleApproveCourse = (id: number) => {
+    setCourses(prev => prev.map(c => c.id === id ? { ...c, status: "live" } : c));
+    setSelectedCourse((prev: any) => prev && prev.id === id ? { ...prev, status: "live" } : prev);
+    toast.success("Course approved and published to live marketplace!");
+  };
+
+  const handleRequestRevision = (id: number) => {
+    setCourses(prev => prev.map(c => c.id === id ? { ...c, status: "revision_needed" } : c));
+    setSelectedCourse((prev: any) => prev && prev.id === id ? { ...prev, status: "revision_needed" } : prev);
+    toast.info("Course flagged for curriculum revision. Notification sent to teacher.");
+  };
+
+  const handleUnpublishCourse = (id: number) => {
+    setCourses(prev => prev.map(c => c.id === id ? { ...c, status: "draft" } : c));
+    setSelectedCourse((prev: any) => prev && prev.id === id ? { ...prev, status: "draft" } : prev);
+    toast.warning("Course unpublished from live marketplace.");
+  };
+
+  const handleResetPassword = (name: string, email: string) => {
+    toast.success(`Secure password reset link dispatched to ${name} (${email}) via email & SMS.`);
+  };
+
+  const handleToggleSuspendStudent = (id: number) => {
+    setStudents(prev => prev.map(s => s.id === id ? { ...s, status: s.status === "suspended" ? "active" : "suspended" } : s));
+    setSelectedStudent((prev: any) => prev && prev.id === id ? { ...prev, status: prev.status === "suspended" ? "active" : "suspended" } : prev);
+    toast.info("Student account status updated.");
+  };
+
+  const handleToggleSuspendParent = (id: number) => {
+    setParents(prev => prev.map(p => p.id === id ? { ...p, status: p.status === "suspended" ? "active" : "suspended" } : p));
+    setSelectedParent((prev: any) => prev && prev.id === id ? { ...prev, status: prev.status === "suspended" ? "active" : "suspended" } : prev);
+    toast.info("Parent account status updated.");
+  };
+
+  const handleApproveWithdrawal = (id: string, amount: number, teacher: string) => {
+    setWithdrawals(prev => prev.filter(w => w.id !== id));
+    toast.success(`Payout of ₦${amount.toLocaleString()} approved for ${teacher}. Instant bank transfer queued.`);
+  };
+
+  const handleHoldWithdrawal = (id: string, teacher: string) => {
+    setWithdrawals(prev => prev.map(w => w.id === id ? { ...w, onHold: true } : w));
+    toast.warning(`Withdrawal ${id} for ${teacher} placed on compliance hold for bank verification.`);
+  };
+
+  const handleResolveDispute = (id: string, student: string, teacher: string) => {
+    setDisputes(prev => prev.filter(d => d.id !== id));
+    toast.success(`Dispute ${id} (${student} vs ${teacher}) marked resolved. Escrow released.`);
+  };
+
+  const handleReviewDispute = (id: string) => {
+    toast.info(`Reviewing live session logs, transcript, and chat evidence for dispute ${id}.`);
+  };
+
   const stats = dashboardData?.stats || {
-    totalRevenue: 0,
-    platformCommission: 0,
-    teacherPayouts: 0,
-    pendingWithdrawals: 0,
+    totalRevenue: 648000,
+    platformCommission: 124800,
+    teacherPayouts: 412000,
+    pendingWithdrawals: withdrawals.reduce((a, b) => a + b.amount, 0),
     pendingTeachers: teachers.filter((t: any) => t.status === "pending").length,
     pendingCourses: courses.filter((c: any) => c.status === "pending").length,
-    activeDisputes: 0,
+    activeDisputes: disputes.length,
     totalStudents: students.length,
     totalTeachers: teachers.filter((t: any) => t.status === "verified").length,
     totalParents: parents.length,
@@ -559,7 +998,20 @@ export default function AdminDashboard() {
               <span className="font-bold text-lg">NaijaTeachers Admin</span>
             </div>
             <div className="flex items-center gap-3">
-              <Button variant="outline" size="sm">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowAdminProfile(true)}
+                className="flex items-center gap-1.5 border-green-200 hover:bg-green-50 text-gray-800"
+              >
+                <ShieldCheck className="h-4 w-4 text-green-600" />
+                <span className="hidden sm:inline">Admin Profile</span>
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => toast.success("Dashboard data refreshed")}
+              >
                 <RefreshCw className="h-4 w-4 mr-1" />Refresh
               </Button>
               <Button variant="outline" size="sm" asChild>
@@ -747,7 +1199,7 @@ export default function AdminDashboard() {
                     <CardTitle className="text-base">Pending Withdrawal Requests</CardTitle>
                     <CardDescription>Process bi-weekly payouts — minimum ₦2,000</CardDescription>
                   </div>
-                  <Badge className="bg-orange-100 text-orange-700 border-orange-200">{pendingWithdrawals.length} pending</Badge>
+                  <Badge className="bg-orange-100 text-orange-700 border-orange-200">{withdrawals.length} pending</Badge>
                 </CardHeader>
                 <CardContent className="p-0">
                   <div className="overflow-x-auto">
@@ -763,24 +1215,45 @@ export default function AdminDashboard() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-50">
-                        {pendingWithdrawals.map(w => (
-                          <tr key={w.id} className="hover:bg-gray-50 transition-colors">
-                            <td className="px-4 py-3 font-mono text-xs text-gray-400">{w.id}</td>
-                            <td className="px-4 py-3">
-                              <p className="font-medium text-gray-900">{w.teacher}</p>
-                              <p className="text-xs text-gray-500">{w.subject}</p>
-                            </td>
-                            <td className="px-4 py-3 text-gray-600">{w.bank}</td>
-                            <td className="px-4 py-3 text-gray-500">{w.requestDate}</td>
-                            <td className="px-4 py-3 text-right font-semibold text-gray-900">{fmt(w.amount)}</td>
-                            <td className="px-4 py-3 text-right">
-                              <div className="flex gap-2 justify-end">
-                                <Button size="sm" className="bg-green-600 hover:bg-green-700 h-7 px-3 text-xs">Approve</Button>
-                                <Button size="sm" variant="outline" className="h-7 px-3 text-xs text-red-600">Hold</Button>
-                              </div>
+                        {withdrawals.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className="text-center py-8 text-gray-500">
+                              No pending withdrawals. All payouts processed! 🎉
                             </td>
                           </tr>
-                        ))}
+                        ) : (
+                          withdrawals.map(w => (
+                            <tr key={w.id} className="hover:bg-gray-50 transition-colors">
+                              <td className="px-4 py-3 font-mono text-xs text-gray-400">{w.id}</td>
+                              <td className="px-4 py-3">
+                                <p className="font-medium text-gray-900">{w.teacher}</p>
+                                <p className="text-xs text-gray-500">{w.subject}</p>
+                              </td>
+                              <td className="px-4 py-3 text-gray-600">{w.bank}</td>
+                              <td className="px-4 py-3 text-gray-500">{w.requestDate}</td>
+                              <td className="px-4 py-3 text-right font-semibold text-gray-900">{fmt(w.amount)}</td>
+                              <td className="px-4 py-3 text-right">
+                                <div className="flex gap-2 justify-end">
+                                  <Button
+                                    size="sm"
+                                    className="bg-green-600 hover:bg-green-700 h-7 px-3 text-xs text-white"
+                                    onClick={() => handleApproveWithdrawal(w.id, w.amount, w.teacher)}
+                                  >
+                                    Approve
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className={`h-7 px-3 text-xs ${w.onHold ? "text-orange-600 border-orange-300 bg-orange-50" : "text-red-600 border-red-200 hover:bg-red-50"}`}
+                                    onClick={() => handleHoldWithdrawal(w.id, w.teacher)}
+                                  >
+                                    {w.onHold ? "On Hold" : "Hold"}
+                                  </Button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))
+                        )}
                       </tbody>
                     </table>
                   </div>
@@ -1072,39 +1545,61 @@ export default function AdminDashboard() {
           {/* ── DISPUTES ── */}
           <TabsContent value="disputes">
             <Card>
-              <CardHeader>
-                <CardTitle>Active Disputes</CardTitle>
-                <CardDescription>Resolve payment and session disputes</CardDescription>
+              <CardHeader className="flex flex-row items-center justify-between">
+                <div>
+                  <CardTitle>Active Disputes</CardTitle>
+                  <CardDescription>Resolve payment and session disputes</CardDescription>
+                </div>
+                <Badge variant="outline" className="border-red-200 text-red-700 bg-red-50">
+                  {disputes.length} active
+                </Badge>
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
-                  {[
-                    { id: "DSP-021", type: "Session Quality", student: "Chidi Obi", teacher: "Mr. Taiwo Afolabi", amount: 8000, filed: "23 Jun 2026", priority: "high" },
-                    { id: "DSP-020", type: "Refund Request", student: "Fatimah Abdullahi", teacher: "Mrs. Chinwe Udo", amount: 10000, filed: "21 Jun 2026", priority: "medium" },
-                    { id: "DSP-019", type: "No-show", student: "Amira Hassan", teacher: "Dr. Yusuf Salami", amount: 12500, filed: "19 Jun 2026", priority: "low" },
-                  ].map(d => (
-                    <div key={d.id} className="border border-gray-200 rounded-lg p-4">
-                      <div className="flex items-start justify-between gap-4">
-                        <div className="flex-1">
-                          <div className="flex items-center gap-2 mb-2">
-                            <span className="font-mono text-xs text-gray-400">{d.id}</span>
-                            <Badge variant="outline" className={d.priority === "high" ? "text-red-600 border-red-200" : d.priority === "medium" ? "text-orange-600 border-orange-200" : "text-gray-600"}>
-                              {d.priority} priority
-                            </Badge>
-                            <span className="text-xs text-gray-400">{d.type}</span>
+                  {disputes.length === 0 ? (
+                    <div className="text-center py-10 text-gray-500 bg-gray-50 rounded-xl">
+                      <CheckCircle className="h-10 w-10 text-green-600 mx-auto mb-2 opacity-80" />
+                      <p className="font-semibold text-gray-800">No active disputes!</p>
+                      <p className="text-xs text-gray-400 mt-1">All live sessions and tutor payments are settled and in good standing.</p>
+                    </div>
+                  ) : (
+                    disputes.map(d => (
+                      <div key={d.id} className="border border-gray-200 rounded-lg p-4 hover:border-gray-300 transition-colors">
+                        <div className="flex items-start justify-between gap-4">
+                          <div className="flex-1">
+                            <div className="flex items-center gap-2 mb-2">
+                              <span className="font-mono text-xs text-gray-400">{d.id}</span>
+                              <Badge variant="outline" className={d.priority === "high" ? "text-red-600 border-red-200" : d.priority === "medium" ? "text-orange-600 border-orange-200" : "text-gray-600"}>
+                                {d.priority} priority
+                              </Badge>
+                              <span className="text-xs text-gray-400">{d.type}</span>
+                            </div>
+                            <p className="text-sm text-gray-700">
+                              <span className="font-medium">{d.student}</span> vs <span className="font-medium">{d.teacher}</span>
+                            </p>
+                            <p className="text-xs text-gray-500 mt-1">Amount in dispute: <span className="font-medium text-gray-700">{fmt(d.amount)}</span> · Filed {d.filed}</p>
                           </div>
-                          <p className="text-sm text-gray-700">
-                            <span className="font-medium">{d.student}</span> vs <span className="font-medium">{d.teacher}</span>
-                          </p>
-                          <p className="text-xs text-gray-500 mt-1">Amount in dispute: <span className="font-medium text-gray-700">{fmt(d.amount)}</span> · Filed {d.filed}</p>
-                        </div>
-                        <div className="flex gap-2 flex-shrink-0">
-                          <Button size="sm" className="h-7 px-3 text-xs bg-green-600 hover:bg-green-700">Resolve</Button>
-                          <Button size="sm" variant="outline" className="h-7 px-3 text-xs">Review</Button>
+                          <div className="flex gap-2 flex-shrink-0">
+                            <Button
+                              size="sm"
+                              className="h-7 px-3 text-xs bg-green-600 hover:bg-green-700 text-white"
+                              onClick={() => handleResolveDispute(d.id, d.student, d.teacher)}
+                            >
+                              Resolve
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 px-3 text-xs"
+                              onClick={() => handleReviewDispute(d.id)}
+                            >
+                              Review
+                            </Button>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    ))
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -1113,10 +1608,69 @@ export default function AdminDashboard() {
       </div>
 
       {/* Detail Modals */}
-      {selectedTeacher && <TeacherDetailModal teacher={selectedTeacher} onClose={() => setSelectedTeacher(null)} />}
-      {selectedCourse && <CourseDetailModal course={selectedCourse} onClose={() => setSelectedCourse(null)} />}
-      {selectedStudent && <StudentDetailModal student={selectedStudent} onClose={() => setSelectedStudent(null)} />}
-      {selectedParent && <ParentDetailModal parent={selectedParent} onClose={() => setSelectedParent(null)} />}
+      {selectedTeacher && (
+        <TeacherDetailModal
+          teacher={selectedTeacher}
+          onClose={() => setSelectedTeacher(null)}
+          onApprove={handleApproveTeacher}
+          onReject={handleRejectTeacher}
+          onSuspend={handleSuspendTeacher}
+          onReactivate={handleReactivateTeacher}
+          onSendMessage={(name) => setSelectedMessageRecipient(name)}
+          onPreviewDoc={(doc) => setSelectedPreviewDoc(doc)}
+        />
+      )}
+      {selectedCourse && (
+        <CourseDetailModal
+          course={selectedCourse}
+          onClose={() => setSelectedCourse(null)}
+          onApprove={handleApproveCourse}
+          onRequestRevision={handleRequestRevision}
+          onUnpublish={handleUnpublishCourse}
+        />
+      )}
+      {selectedStudent && (
+        <StudentDetailModal
+          student={selectedStudent}
+          onClose={() => setSelectedStudent(null)}
+          onResetPassword={handleResetPassword}
+          onSendMessage={(name) => setSelectedMessageRecipient(name)}
+          onToggleSuspend={handleToggleSuspendStudent}
+        />
+      )}
+      {selectedParent && (
+        <ParentDetailModal
+          parent={selectedParent}
+          onClose={() => setSelectedParent(null)}
+          onResetPassword={handleResetPassword}
+          onSendMessage={(name) => setSelectedMessageRecipient(name)}
+          onToggleSuspend={handleToggleSuspendParent}
+        />
+      )}
+
+      {/* Document Inspector Modal */}
+      {selectedPreviewDoc && (
+        <DocumentPreviewModal
+          doc={selectedPreviewDoc}
+          onClose={() => setSelectedPreviewDoc(null)}
+          onApprove={() => handleApproveDoc(selectedPreviewDoc)}
+        />
+      )}
+
+      {/* Direct Messaging Composer */}
+      {selectedMessageRecipient && (
+        <MessageComposerModal
+          recipient={selectedMessageRecipient}
+          onClose={() => setSelectedMessageRecipient(null)}
+        />
+      )}
+
+      {/* Admin User Profile */}
+      <UserProfileModal
+        isOpen={showAdminProfile}
+        onClose={() => setShowAdminProfile(false)}
+        role="admin"
+      />
     </div>
   );
 }
