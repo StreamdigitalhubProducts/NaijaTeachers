@@ -7,6 +7,7 @@ import { Badge } from "../components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import { GraduationCap, Search, Star, BookOpen, Clock, Users, Play, TrendingUp, X } from "lucide-react";
 import { useApi } from "../../hooks/useApi";
+import Navbar from "../components/Navbar";
 
 const DEFAULT_COURSES = [
   {
@@ -145,34 +146,7 @@ export default function CourseMarketplace() {
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
-      <header className="bg-white border-b sticky top-0 z-10">
-        <div className="container mx-auto px-4 py-4">
-          <div className="flex items-center justify-between">
-            <Link to="/" className="flex items-center gap-2">
-              <GraduationCap className="h-6 w-6 text-green-600" />
-              <span className="font-bold text-lg">NaijaTeachers</span>
-            </Link>
-
-            <nav className="hidden md:flex items-center gap-6">
-              <Link to="/courses" className="text-sm font-semibold text-green-600">
-                Courses
-              </Link>
-              <Link to="/find-teachers" className="text-sm hover:text-green-600">
-                Find Teachers
-              </Link>
-            </nav>
-
-            <div className="flex gap-3">
-              <Button variant="outline" size="sm" asChild>
-                <Link to="/login">Login</Link>
-              </Button>
-              <Button size="sm" className="bg-green-600 hover:bg-green-700" asChild>
-                <Link to="/register">Register</Link>
-              </Button>
-            </div>
-          </div>
-        </div>
-      </header>
+      <Navbar />
 
       {/* Hero Section */}
       <section className="bg-gradient-to-r from-blue-600 to-blue-700 text-white py-16">

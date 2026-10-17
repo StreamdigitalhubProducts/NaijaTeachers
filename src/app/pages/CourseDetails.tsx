@@ -4,6 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../co
 import { Badge } from "../components/ui/badge";
 import { Progress } from "../components/ui/progress";
 import { GraduationCap, Star, Users, Clock, BookOpen, Play, Calendar, CheckCircle, DollarSign } from "lucide-react";
+import Navbar from "../components/Navbar";
 
 export default function CourseDetails() {
   const { id } = useParams();

@@ -7,6 +7,7 @@ import { Badge } from "../components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import { GraduationCap, MapPin, Star, Video, CheckCircle, Search, SlidersHorizontal, X } from "lucide-react";
 import { useApi } from "../../hooks/useApi";
+import Navbar from "../components/Navbar";
 
 const SUBJECT_OPTIONS = ["Mathematics", "Physics", "Chemistry", "Biology", "English", "Literature", "Economics", "Basic Science", "Further Mathematics", "Commerce", "Government"];
 const LOCATION_OPTIONS = ["Lagos", "Abuja", "Kano", "Ibadan", "Rivers", "Port Harcourt"];
@@ -139,20 +140,7 @@ export default function TeacherSearch() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <header className="bg-white border-b sticky top-0 z-20">
-        <div className="container mx-auto px-4 py-4">
-          <div className="flex items-center justify-between">
-            <Link to="/" className="flex items-center gap-2">
-              <GraduationCap className="h-6 w-6 text-green-600" />
-              <span className="font-bold text-lg">NaijaTeachers</span>
-            </Link>
-            <div className="flex gap-3">
-              <Button variant="outline" size="sm" asChild><Link to="/login">Login</Link></Button>
-              <Button size="sm" className="bg-green-600 hover:bg-green-700" asChild><Link to="/register">Register</Link></Button>
-            </div>
-          </div>
-        </div>
-      </header>
+      <Navbar />
 
       {/* Hero search */}
       <section className="bg-gradient-to-r from-green-700 to-green-600 text-white py-14">

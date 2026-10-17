@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useLanguage, LANGUAGES, type LangCode } from "../context/LanguageContext";
 import { useApi } from "../../hooks/useApi";
+import Navbar from "../components/Navbar";
 
 // ── Language Switcher ─────────────────────────────────────────────────────────
 
@@ -74,30 +75,7 @@ export default function LandingPage() {
     <div className="min-h-screen bg-white">
 
       {/* ── Navbar ── */}
-      <header className="border-b sticky top-0 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/80 z-50 shadow-sm">
-        <div className="container mx-auto px-4 py-3 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2 flex-shrink-0">
-            <GraduationCap className="h-7 w-7 text-green-600" />
-            <span className="text-xl font-bold text-green-700">NaijaTeachers</span>
-          </div>
-
-          <nav className="hidden md:flex items-center gap-5">
-            <Link to="/courses" className="text-sm hover:text-green-600 transition-colors font-medium">{t("nav.courses")}</Link>
-            <Link to="/find-teachers" className="text-sm hover:text-green-600 transition-colors font-medium">{t("nav.findTeachers")}</Link>
-            <Link to="/about" className="text-sm hover:text-green-600 transition-colors font-medium">{t("nav.about")}</Link>
-          </nav>
-
-          <div className="flex items-center gap-2">
-            <LanguageSwitcher />
-            <Button variant="outline" size="sm" asChild>
-              <Link to="/login">{t("nav.login")}</Link>
-            </Button>
-            <Button size="sm" className="bg-green-600 hover:bg-green-700" asChild>
-              <Link to="/register">{t("nav.getStarted")}</Link>
-            </Button>
-          </div>
-        </div>
-      </header>
+      <Navbar />
 
       {/* ── Hero ── */}
       <section className="py-20 bg-gradient-to-b from-green-50 via-green-50/30 to-white">

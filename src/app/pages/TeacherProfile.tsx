@@ -11,6 +11,7 @@ import {
   Clock, AlertCircle, Loader2, ThumbsUp, Send, Award, Shield
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
+import Navbar from "../components/Navbar";
 
 // ── Static data ───────────────────────────────────────────────────────────────
 
@@ -587,14 +588,7 @@ export default function TeacherProfile() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <header className="bg-white border-b sticky top-0 z-20">
-        <div className="container mx-auto px-4 py-4">
-          <Link to="/find-teachers" className="flex items-center gap-2">
-            <GraduationCap className="h-6 w-6 text-green-600" />
-            <span className="font-bold text-lg">NaijaTeachers</span>
-          </Link>
-        </div>
-      </header>
+      <Navbar />
 
       <div className="container mx-auto px-4 py-8">
         <Button variant="outline" size="sm" className="mb-6" asChild>
