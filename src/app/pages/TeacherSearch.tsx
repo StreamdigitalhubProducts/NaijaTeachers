@@ -6,8 +6,7 @@ import { Input } from "../components/ui/input";
 import { Badge } from "../components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import { GraduationCap, MapPin, Star, Video, CheckCircle, Search, SlidersHorizontal, X } from "lucide-react";
-
-// Removed static ALL_TEACHERS
+import { useApi } from "../../hooks/useApi";
 
 const SUBJECT_OPTIONS = ["Mathematics", "Physics", "Chemistry", "Biology", "English", "Literature", "Economics", "Basic Science", "Further Mathematics", "Commerce", "Government"];
 const LOCATION_OPTIONS = ["Lagos", "Abuja", "Kano", "Ibadan", "Rivers", "Port Harcourt"];
@@ -26,11 +25,82 @@ function StarDisplay({ rating }: { rating: number }) {
   );
 }
 
-import { useApi } from "../../hooks/useApi";
+const DEFAULT_TEACHERS = [
+  {
+    id: 1,
+    name: "Mr. Ade Olawale",
+    location: "Lagos",
+    rating: 4.9,
+    reviews: 124,
+    sessionsCompleted: 247,
+    hourlyRate: 5000,
+    verified: true,
+    bio: "Experienced Mathematics and Physics specialist with over 10 years guiding JSS and SSS students through WAEC and JAMB exams.",
+    subjects: ["Mathematics", "Physics", "Further Mathematics"],
+    grades: ["JSS 1-3", "SS 1-3"],
+    availability: "Available Today",
+  },
+  {
+    id: 2,
+    name: "Mrs. Blessing Okafor",
+    location: "Abuja",
+    rating: 4.9,
+    reviews: 98,
+    sessionsCompleted: 180,
+    hourlyRate: 4000,
+    verified: true,
+    bio: "Certified Primary educator specializing in foundational Mathematics, Phonics, English reading comprehension, and Common Entrance prep.",
+    subjects: ["English", "Mathematics", "Basic Science"],
+    grades: ["Primary 1-6"],
+    availability: "Available Tomorrow",
+  },
+  {
+    id: 3,
+    name: "Dr. Chidi Nwosu",
+    location: "Port Harcourt",
+    rating: 4.8,
+    reviews: 76,
+    sessionsCompleted: 142,
+    hourlyRate: 6000,
+    verified: true,
+    bio: "Senior Chemistry and Biology tutor with WAEC marking experience. Passionate about demystifying STEM concepts for secondary schoolers.",
+    subjects: ["Chemistry", "Biology", "Basic Science"],
+    grades: ["JSS 1-3", "SS 1-3"],
+    availability: "Available This Week",
+  },
+  {
+    id: 4,
+    name: "Ms. Folashade Adeleke",
+    location: "Ibadan",
+    rating: 4.9,
+    reviews: 110,
+    sessionsCompleted: 215,
+    hourlyRate: 3500,
+    verified: true,
+    bio: "Passionate primary school specialist focused on building young learners' confidence in numeracy, literacy, and verbal reasoning.",
+    subjects: ["English", "Mathematics"],
+    grades: ["Primary 1-6"],
+    availability: "Available Today",
+  },
+  {
+    id: 5,
+    name: "Mr. Ibrahim Musa",
+    location: "Kano",
+    rating: 4.7,
+    reviews: 64,
+    sessionsCompleted: 95,
+    hourlyRate: 4500,
+    verified: true,
+    bio: "Economics and Commerce tutor with practical real-world applications for Senior Secondary and UTME/JAMB candidates.",
+    subjects: ["Economics", "Commerce", "Government"],
+    grades: ["SS 1-3"],
+    availability: "Available Tomorrow",
+  },
+];
 
 export default function TeacherSearch() {
   const { data: searchData, isLoading } = useApi<any>('/teachers');
-  const ALL_TEACHERS = searchData?.teachers || [];
+  const ALL_TEACHERS = (searchData?.teachers && searchData.teachers.length > 0) ? searchData.teachers : DEFAULT_TEACHERS;
 
   const [query, setQuery] = useState("");
   const [subject, setSubject] = useState("all");

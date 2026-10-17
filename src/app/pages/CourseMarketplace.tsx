@@ -1,19 +1,146 @@
 import { Link } from "react-router";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { Input } from "../components/ui/input";
 import { Badge } from "../components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
-import { GraduationCap, Search, Star, BookOpen, Clock, Users, Play, TrendingUp } from "lucide-react";
+import { GraduationCap, Search, Star, BookOpen, Clock, Users, Play, TrendingUp, X } from "lucide-react";
 import { useApi } from "../../hooks/useApi";
+
+const DEFAULT_COURSES = [
+  {
+    id: 1,
+    title: "Primary 5 & 6 Mathematics & Quantitative Reasoning",
+    teacher: "Mrs. Blessing Okafor",
+    teacherVerified: true,
+    subject: "Mathematics",
+    grade: "Primary (1-6)",
+    rating: 4.9,
+    enrollments: 312,
+    duration: "14 hours",
+    price: 3500,
+    preview: true,
+    thumbnail: "https://images.unsplash.com/photo-1509062522246-3755977927d7?w=600&auto=format&fit=crop&q=60",
+    description: "Complete foundational mathematics covering fractions, decimals, percentages, word problems, and national common entrance preparation."
+  },
+  {
+    id: 2,
+    title: "Primary Phonics, Grammar & Creative Writing Mastery",
+    teacher: "Ms. Folashade Adeleke",
+    teacherVerified: true,
+    subject: "English",
+    grade: "Primary (1-6)",
+    rating: 4.8,
+    enrollments: 245,
+    duration: "10 hours",
+    price: 3000,
+    preview: true,
+    thumbnail: "https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?w=600&auto=format&fit=crop&q=60",
+    description: "Build strong reading fluency, correct spelling patterns, vocabulary expansion, and essay composition skills."
+  },
+  {
+    id: 3,
+    title: "JSS 2 Mathematics Complete Curriculum",
+    teacher: "Mr. Ade Olawale",
+    teacherVerified: true,
+    subject: "Mathematics",
+    grade: "JSS (1-3)",
+    rating: 4.8,
+    enrollments: 420,
+    duration: "18 hours",
+    price: 4500,
+    preview: true,
+    thumbnail: "https://images.unsplash.com/photo-1635070041078-e363dbe005cb?w=600&auto=format&fit=crop&q=60",
+    description: "Master algebraic expressions, geometry, statistics, and linear equations aligned with the NERDC curriculum."
+  },
+  {
+    id: 4,
+    title: "SS1 Physics: Mechanics and Thermal Energy",
+    teacher: "Mr. Ade Olawale",
+    teacherVerified: true,
+    subject: "Physics",
+    grade: "SS (1-3)",
+    rating: 4.9,
+    enrollments: 285,
+    duration: "16 hours",
+    price: 5000,
+    preview: true,
+    thumbnail: "https://images.unsplash.com/photo-1532094349884-543bc11b234d?w=600&auto=format&fit=crop&q=60",
+    description: "Step-by-step physics calculations, vector analysis, equations of motion, and laboratory experiment demonstrations."
+  },
+  {
+    id: 5,
+    title: "WAEC & JAMB Chemistry: Organic and Physical Chemistry",
+    teacher: "Dr. Chidi Nwosu",
+    teacherVerified: true,
+    subject: "Chemistry",
+    grade: "SS (1-3)",
+    rating: 4.9,
+    enrollments: 510,
+    duration: "22 hours",
+    price: 5500,
+    preview: true,
+    thumbnail: "https://images.unsplash.com/photo-1603126857599-f6e157fa2fe6?w=600&auto=format&fit=crop&q=60",
+    description: "Intensive exam-focused breakdown of stoichiometry, organic functional groups, rate of reactions, and 10 years of past questions."
+  },
+  {
+    id: 6,
+    title: "Senior Secondary Biology: Genetics & Ecology",
+    teacher: "Dr. Chidi Nwosu",
+    teacherVerified: true,
+    subject: "Biology",
+    grade: "SS (1-3)",
+    rating: 4.7,
+    enrollments: 190,
+    duration: "12 hours",
+    price: 4000,
+    preview: false,
+    thumbnail: "https://images.unsplash.com/photo-1530026405186-ed1f139313f8?w=600&auto=format&fit=crop&q=60",
+    description: "Illustrated guide to cell division, Mendelian genetics, heredity, ecology systems, and practical exam tips."
+  }
+];
 
 export default function CourseMarketplace() {
   const [searchQuery, setSearchQuery] = useState("");
+  const [subject, setSubject] = useState("all");
+  const [grade, setGrade] = useState("all");
+  const [priceRange, setPriceRange] = useState("all");
+  const [sortBy, setSortBy] = useState("popular");
   
   const { data: marketplaceData, isLoading } = useApi<any>('/courses');
-  
-  const courses = marketplaceData?.courses || [];
+  const allCourses = (marketplaceData?.courses && marketplaceData.courses.length > 0) ? marketplaceData.courses : DEFAULT_COURSES;
+
+  const courses = useMemo(() => {
+    return allCourses.filter((c: any) => {
+      if (searchQuery && !c.title.toLowerCase().includes(searchQuery.toLowerCase()) && !c.subject.toLowerCase().includes(searchQuery.toLowerCase())) return false;
+      if (subject !== "all" && c.subject.toLowerCase() !== subject.toLowerCase()) return false;
+      if (grade !== "all") {
+        if (grade === "primary" && !c.grade.toLowerCase().includes("primary")) return false;
+        if (grade === "jss" && !c.grade.toLowerCase().includes("jss")) return false;
+        if (grade === "ss" && !c.grade.toLowerCase().includes("ss")) return false;
+      }
+      if (priceRange === "free" && c.price > 0) return false;
+      if (priceRange === "under-3000" && c.price >= 3000) return false;
+      if (priceRange === "3000-5000" && (c.price < 3000 || c.price > 5000)) return false;
+      if (priceRange === "above-5000" && c.price <= 5000) return false;
+      return true;
+    }).sort((a: any, b: any) => {
+      if (sortBy === "rating") return b.rating - a.rating;
+      if (sortBy === "price-low") return a.price - b.price;
+      if (sortBy === "price-high") return b.price - a.price;
+      return b.enrollments - a.enrollments;
+    });
+  }, [allCourses, searchQuery, subject, grade, priceRange, sortBy]);
+
+  const hasFilters = subject !== "all" || grade !== "all" || priceRange !== "all" || searchQuery;
+  const clearFilters = () => {
+    setSearchQuery("");
+    setSubject("all");
+    setGrade("all");
+    setPriceRange("all");
+    setSortBy("popular");
+  };
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -91,8 +218,8 @@ export default function CourseMarketplace() {
       {/* Filters */}
       <section className="bg-white border-b py-4">
         <div className="container mx-auto px-4">
-          <div className="flex flex-wrap gap-4">
-            <Select>
+          <div className="flex flex-wrap items-center gap-4">
+            <Select value={subject} onValueChange={setSubject}>
               <SelectTrigger className="w-[180px]">
                 <SelectValue placeholder="All Subjects" />
               </SelectTrigger>
@@ -106,7 +233,7 @@ export default function CourseMarketplace() {
               </SelectContent>
             </Select>
 
-            <Select>
+            <Select value={grade} onValueChange={setGrade}>
               <SelectTrigger className="w-[180px]">
                 <SelectValue placeholder="All Grades" />
               </SelectTrigger>
@@ -118,7 +245,7 @@ export default function CourseMarketplace() {
               </SelectContent>
             </Select>
 
-            <Select>
+            <Select value={priceRange} onValueChange={setPriceRange}>
               <SelectTrigger className="w-[180px]">
                 <SelectValue placeholder="Price Range" />
               </SelectTrigger>
@@ -131,7 +258,7 @@ export default function CourseMarketplace() {
               </SelectContent>
             </Select>
 
-            <Select>
+            <Select value={sortBy} onValueChange={setSortBy}>
               <SelectTrigger className="w-[180px]">
                 <SelectValue placeholder="Sort By" />
               </SelectTrigger>
@@ -143,6 +270,15 @@ export default function CourseMarketplace() {
                 <SelectItem value="price-high">Price: High to Low</SelectItem>
               </SelectContent>
             </Select>
+
+            {hasFilters && (
+              <button
+                onClick={clearFilters}
+                className="flex items-center gap-1 text-sm text-red-500 hover:text-red-700 font-medium ml-auto"
+              >
+                <X className="h-4 w-4" /> Clear filters
+              </button>
+            )}
           </div>
         </div>
       </section>
