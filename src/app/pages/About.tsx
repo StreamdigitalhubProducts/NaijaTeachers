@@ -73,27 +73,13 @@ const JOURNEY_STEPS = [
   },
 ];
 
+import Navbar from "../components/Navbar";
+
 export default function About() {
   return (
     <div className="min-h-screen bg-white">
       {/* Navbar */}
-      <header className="border-b sticky top-0 bg-white/95 backdrop-blur z-50">
-        <div className="container mx-auto px-4 py-4 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2">
-            <GraduationCap className="h-8 w-8 text-green-600" />
-            <span className="text-2xl font-bold text-green-700">NaijaTeachers</span>
-          </Link>
-          <nav className="hidden md:flex items-center gap-6">
-            <Link to="/courses" className="text-sm hover:text-green-600 transition-colors">Courses</Link>
-            <Link to="/find-teachers" className="text-sm hover:text-green-600 transition-colors">Find Teachers</Link>
-            <Link to="/about" className="text-sm font-semibold text-green-700">About</Link>
-          </nav>
-          <div className="flex gap-3">
-            <Button variant="outline" asChild><Link to="/login">Login</Link></Button>
-            <Button className="bg-green-600 hover:bg-green-700" asChild><Link to="/register">Get Started</Link></Button>
-          </div>
-        </div>
-      </header>
+      <Navbar />
 
       {/* Hero */}
       <section className="py-20 bg-gradient-to-b from-green-50 to-white">
@@ -393,7 +379,7 @@ export default function About() {
       {/* Footer */}
       <footer className="border-t py-8 bg-gray-50">
         <div className="container mx-auto px-4 text-center text-sm text-gray-500">
-          <p>© 2026 NaijaTeachers · Powered by Streamdigitalhub · v2.1</p>
+          <p>© 2026 NaijaTeachers · Powered by Streamdigitalhub</p>
         </div>
       </footer>
     </div>
