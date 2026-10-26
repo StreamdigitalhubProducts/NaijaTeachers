@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs"
 import { GraduationCap, User, Users, Info } from "lucide-react";
 import { toast } from "sonner";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
+import { apiClient } from "../../lib/apiClient";
 
 export default function Register() {
   const navigate = useNavigate();
@@ -19,12 +20,18 @@ export default function Register() {
     if (role === "teacher" || role === "parent") setActiveTab(role);
   }, [searchParams]);
 
-  const handleRegister = (e: React.FormEvent, userType: string) => {
+  const handleRegister = async (e: React.FormEvent, userType: string) => {
     e.preventDefault();
-    toast.success("Registration successful! Please check your email to verify your account.");
-    setTimeout(() => {
+    const form = e.currentTarget as HTMLFormElement;
+    const data = new FormData(form);
+    const password = String(data.get(`${userType}-password`) || '');
+    const confirm = String(data.get(`${userType}-confirm`) || '');
+    if (password !== confirm) { toast.error('Passwords do not match'); return; }
+    try {
+      await apiClient('/auth/register/' + userType, { method: 'POST', data: { firstName: data.get(`${userType}-firstname`), lastName: data.get(`${userType}-lastname`), email: data.get(`${userType}-email`), phone: data.get(`${userType}-phone`), state: data.get(`${userType}-state`), password, role: userType.toUpperCase() } });
+      toast.success("Registration successful! Please sign in.");
       navigate("/login");
-    }, 1500);
+    } catch (error: any) { toast.error(error?.message || 'Unable to register'); }
   };
 
   return (
@@ -71,28 +78,28 @@ export default function Register() {
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label htmlFor="parent-firstname">First Name</Label>
-                    <Input id="parent-firstname" placeholder="Chioma" required />
+                    <Input id="parent-firstname" name="parent-firstname" placeholder="Chioma" required />
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="parent-lastname">Last Name</Label>
-                    <Input id="parent-lastname" placeholder="Adebayo" required />
+                    <Input id="parent-lastname" name="parent-lastname" placeholder="Adebayo" required />
                   </div>
                 </div>
 
                 <div className="space-y-2">
                   <Label htmlFor="parent-email">Email Address</Label>
-                  <Input id="parent-email" type="email" placeholder="chioma.adebayo@example.com" required />
+                  <Input id="parent-email" name="parent-email" type="email" placeholder="chioma.adebayo@example.com" required />
                 </div>
 
                 <div className="space-y-2">
                   <Label htmlFor="parent-phone">Phone Number</Label>
-                  <Input id="parent-phone" type="tel" placeholder="+234 XXX XXX XXXX" required />
+                  <Input id="parent-phone" name="parent-phone" type="tel" placeholder="+234 XXX XXX XXXX" required />
                 </div>
 
                 <div className="space-y-2">
                   <Label htmlFor="parent-state">State of Residence</Label>
                   <Select required>
-                    <SelectTrigger id="parent-state">
+                    <SelectTrigger id="parent-state" name="parent-state">
                       <SelectValue placeholder="Select state" />
                     </SelectTrigger>
                     <SelectContent>
@@ -110,12 +117,12 @@ export default function Register() {
 
                 <div className="space-y-2">
                   <Label htmlFor="parent-password">Password</Label>
-                  <Input id="parent-password" type="password" placeholder="Minimum 8 characters" required />
+                  <Input id="parent-password" name="parent-password" type="password" placeholder="Minimum 8 characters" required />
                 </div>
 
                 <div className="space-y-2">
                   <Label htmlFor="parent-confirm">Confirm Password</Label>
-                  <Input id="parent-confirm" type="password" placeholder="Re-enter password" required />
+                  <Input id="parent-confirm" name="parent-confirm" type="password" placeholder="Re-enter password" required />
                 </div>
 
                 <div className="flex items-start gap-2 text-sm">
@@ -151,22 +158,22 @@ export default function Register() {
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label htmlFor="teacher-firstname">First Name</Label>
-                    <Input id="teacher-firstname" placeholder="Ade" required />
+                    <Input id="teacher-firstname" name="teacher-firstname" placeholder="Ade" required />
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="teacher-lastname">Last Name</Label>
-                    <Input id="teacher-lastname" placeholder="Olawale" required />
+                    <Input id="teacher-lastname" name="teacher-lastname" placeholder="Olawale" required />
                   </div>
                 </div>
 
                 <div className="space-y-2">
                   <Label htmlFor="teacher-email">Email Address</Label>
-                  <Input id="teacher-email" type="email" placeholder="ade.olawale@example.com" required />
+                  <Input id="teacher-email" name="teacher-email" type="email" placeholder="ade.olawale@example.com" required />
                 </div>
 
                 <div className="space-y-2">
                   <Label htmlFor="teacher-phone">Phone Number</Label>
-                  <Input id="teacher-phone" type="tel" placeholder="+234 XXX XXX XXXX" required />
+                  <Input id="teacher-phone" name="teacher-phone" type="tel" placeholder="+234 XXX XXX XXXX" required />
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
@@ -208,12 +215,12 @@ export default function Register() {
 
                 <div className="space-y-2">
                   <Label htmlFor="teacher-password">Password</Label>
-                  <Input id="teacher-password" type="password" placeholder="Minimum 8 characters" required />
+                  <Input id="teacher-password" name="teacher-password" type="password" placeholder="Minimum 8 characters" required />
                 </div>
 
                 <div className="space-y-2">
                   <Label htmlFor="teacher-confirm">Confirm Password</Label>
-                  <Input id="teacher-confirm" type="password" placeholder="Re-enter password" required />
+                  <Input id="teacher-confirm" name="teacher-confirm" type="password" placeholder="Re-enter password" required />
                 </div>
 
                 <div className="flex items-start gap-2 text-sm">

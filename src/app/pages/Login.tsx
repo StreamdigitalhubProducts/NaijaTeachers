@@ -5,6 +5,7 @@ import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { GraduationCap, Eye, EyeOff, ArrowRight, Zap } from "lucide-react";
 import { toast } from "sonner";
+import { apiClient } from "../../lib/apiClient";
 
 const DEMO_USERS: { label: string; email: string; role: string; color: string; desc: string }[] = [
   { label: "Teacher",  email: "teacher@demo.com",  role: "teacher",  color: "border-green-200 bg-green-50 hover:bg-green-100 text-green-800",  desc: "Dashboard + Courses" },
@@ -29,15 +30,20 @@ export default function Login() {
   const getRedirect = (role: string) =>
     ({ teacher: "/teacher-dashboard", parent: "/parent-dashboard", student: "/student-dashboard", admin: "/admin-dashboard" }[role] ?? "/");
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    const role = getUserType(email);
-    setTimeout(() => {
+    try {
+      const result = await apiClient<{ accessToken: string; user: { role: string } }>('/auth/login', { method: 'POST', data: { email, password } });
+      localStorage.setItem('token', result.accessToken);
+      const role = result.user.role.toLowerCase();
       setLoading(false);
       toast.success(`Welcome back! Logged in as ${role}.`);
       navigate(getRedirect(role));
-    }, 900);
+    } catch (error: any) {
+      setLoading(false);
+      toast.error(error?.message || 'Unable to sign in');
+    }
   };
 
   const handleDemoLogin = (demoEmail: string, role: string) => {
