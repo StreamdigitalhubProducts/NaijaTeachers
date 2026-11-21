@@ -1,61 +1,76 @@
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
+import { toast } from "sonner";
 import { Button } from "../components/ui/button";
-import { Badge } from "../components/ui/badge";
 import { Card } from "../components/ui/card";
 import {
   Play,
   CheckCircle2,
-  Lock,
   ChevronLeft,
   ChevronRight,
   Download,
+  Award,
 } from "lucide-react";
 import { Progress } from "../components/ui/progress";
+import { useApi } from "../../hooks/useApi";
+import { api, dashboardPath, getSessionUser } from "../../lib/apiClient";
+import VideoPlayer from "../components/VideoPlayer";
+
+type Lesson = { id: string; title: string; description: string; videoUrl: string | null; duration: string; completed: boolean };
+type Module = { id: string; number: number; title: string; lessons: Lesson[] };
 
 export default function CoursePlayer() {
   const { courseId } = useParams();
+  const { data, isLoading, error } = useApi<any>(`/learn/${courseId}`);
+  const [modules, setModules] = useState<Module[]>([]);
+  const [currentId, setCurrentId] = useState<string | null>(null);
+  const [progress, setProgress] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [certificateId, setCertificateId] = useState<string | null>(null);
+  const role = getSessionUser()?.role;
 
-  const course = {
-    title: "JSS2 Mathematics - Complete Course",
-    teacher: "Mr. Ade Olawale",
-    progress: 65,
-  };
+  useEffect(() => {
+    if (!data) return;
+    setModules(data.modules);
+    setProgress(data.course.progress);
+    setCertificateId(data.certificateId ?? null);
+    // Resume at the first unfinished lesson
+    const all: Lesson[] = data.modules.flatMap((m: Module) => m.lessons);
+    setCurrentId((all.find(l => !l.completed) ?? all[0])?.id ?? null);
+  }, [data]);
 
-  const modules = [
-    {
-      id: 1,
-      title: "Introduction to Algebra",
-      lessons: [
-        { id: 1, title: "What is Algebra?", duration: "8:34", completed: true },
-        { id: 2, title: "Basic Algebraic Expressions", duration: "12:45", completed: true },
-        { id: 3, title: "Simplifying Expressions", duration: "15:20", completed: false, current: true },
-        { id: 4, title: "Practice Problems", duration: "10:15", completed: false, locked: false },
-      ],
-    },
-    {
-      id: 2,
-      title: "Linear Equations",
-      lessons: [
-        { id: 5, title: "Introduction to Equations", duration: "9:30", completed: false, locked: false },
-        { id: 6, title: "Solving One-Step Equations", duration: "11:20", completed: false, locked: false },
-        { id: 7, title: "Solving Two-Step Equations", duration: "14:10", completed: false, locked: true },
-      ],
-    },
-    {
-      id: 3,
-      title: "Quadratic Functions",
-      lessons: [
-        { id: 8, title: "What are Quadratic Functions?", duration: "10:45", completed: false, locked: true },
-        { id: 9, title: "Graphing Quadratics", duration: "16:30", completed: false, locked: true },
-      ],
-    },
-  ];
+  const lessons = useMemo(() => modules.flatMap(m => m.lessons), [modules]);
+  const index = lessons.findIndex(l => l.id === currentId);
+  const currentLesson = lessons[index];
 
-  const currentLesson = {
-    id: 3,
-    title: "Simplifying Expressions",
-    videoUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
-  };
+  if (isLoading) return <div className="min-h-screen bg-gray-900 text-gray-400 flex items-center justify-center">Loading course…</div>;
+  if (error || !data) return (
+    <div className="min-h-screen bg-gray-900 text-gray-300 flex flex-col items-center justify-center gap-4">
+      <p>{error?.message || "Course not available"}</p>
+      <Button asChild variant="outline"><Link to={dashboardPath(role)}>Back to Dashboard</Link></Button>
+    </div>
+  );
+
+  async function toggleComplete() {
+    if (!currentLesson) return;
+    const completed = !currentLesson.completed;
+    setSaving(true);
+    try {
+      const res = await api.post<{ progress: number; certificateId: string | null }>(`/learn/${courseId}/lessons/${currentLesson.id}/progress`, { completed });
+      setModules(prev => prev.map(m => ({ ...m, lessons: m.lessons.map(l => (l.id === currentLesson.id ? { ...l, completed } : l)) })));
+      setProgress(res.progress);
+      setCertificateId(res.certificateId);
+      if (completed) {
+        if (res.certificateId) toast.success("🎉 Course complete! Your certificate is ready.", { action: { label: "View", onClick: () => window.open(`#/certificate/${res.certificateId}`, "_blank") } });
+        else toast.success("Lesson marked complete");
+        if (index < lessons.length - 1) setCurrentId(lessons[index + 1].id);
+      }
+    } catch (e: any) {
+      toast.error(e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <div className="min-h-screen bg-black">
@@ -63,13 +78,9 @@ export default function CoursePlayer() {
       <div className="bg-black">
         <div className="container mx-auto">
           <div className="aspect-video bg-gray-900 flex items-center justify-center">
-            <iframe
-              className="w-full h-full"
-              src={currentLesson.videoUrl}
-              title={currentLesson.title}
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowFullScreen
-            ></iframe>
+            {currentLesson?.videoUrl
+              ? <VideoPlayer url={currentLesson.videoUrl} title={currentLesson.title} />
+              : <p className="text-gray-500">No video for this lesson yet</p>}
           </div>
         </div>
       </div>
@@ -81,34 +92,42 @@ export default function CoursePlayer() {
           <div className="mb-6">
             <div className="flex items-center justify-between mb-2">
               <div>
-                <h1 className="text-2xl font-bold mb-1">{currentLesson.title}</h1>
-                <p className="text-gray-400">{course.title} • {course.teacher}</p>
+                <h1 className="text-2xl font-bold mb-1">{currentLesson?.title}</h1>
+                <p className="text-gray-400">{data.course.title} • {data.course.teacher}</p>
               </div>
               <Button asChild className="bg-gray-700 hover:bg-gray-600 text-white border border-gray-600">
-                <Link to="/student-dashboard">
+                <Link to={dashboardPath(role)}>
                   <ChevronLeft className="h-4 w-4 mr-2" />
                   Back to Dashboard
                 </Link>
               </Button>
             </div>
-            
+
             <div className="flex items-center gap-4 text-sm">
-              <span>Progress: {course.progress}%</span>
-              <Progress value={course.progress} className="w-32 h-2" />
+              <span>Progress: {progress}%</span>
+              <Progress value={progress} className="w-32 h-2" />
+              {!data.canTrackProgress && <span className="text-xs text-gray-500">(viewing as {role?.toLowerCase()} — progress is tracked on the student account)</span>}
+              {certificateId && (
+                <Button size="sm" className="bg-amber-500 hover:bg-amber-600 text-white" asChild>
+                  <Link to={`/certificate/${certificateId}`} target="_blank"><Award className="h-4 w-4 mr-1.5" />View Certificate</Link>
+                </Button>
+              )}
             </div>
           </div>
 
           {/* Controls */}
           <div className="flex items-center gap-3 mb-8">
-            <Button size="sm" className="bg-gray-700 hover:bg-gray-600 text-white border border-gray-600">
+            <Button size="sm" disabled={index <= 0} onClick={() => setCurrentId(lessons[index - 1].id)} className="bg-gray-700 hover:bg-gray-600 text-white border border-gray-600">
               <ChevronLeft className="h-4 w-4 mr-2" />
               Previous Lesson
             </Button>
-            <Button className="bg-green-600 hover:bg-green-700">
-              <CheckCircle2 className="h-4 w-4 mr-2" />
-              Mark as Complete
-            </Button>
-            <Button size="sm" className="bg-gray-700 hover:bg-gray-600 text-white border border-gray-600">
+            {data.canTrackProgress && (
+              <Button className="bg-green-600 hover:bg-green-700" disabled={saving} onClick={toggleComplete}>
+                <CheckCircle2 className="h-4 w-4 mr-2" />
+                {currentLesson?.completed ? "Mark as Incomplete" : "Mark as Complete"}
+              </Button>
+            )}
+            <Button size="sm" disabled={index >= lessons.length - 1} onClick={() => setCurrentId(lessons[index + 1].id)} className="bg-gray-700 hover:bg-gray-600 text-white border border-gray-600">
               Next Lesson
               <ChevronRight className="h-4 w-4 ml-2" />
             </Button>
@@ -116,26 +135,29 @@ export default function CoursePlayer() {
 
           {/* Course Content */}
           <div className="grid lg:grid-cols-3 gap-8">
-            <div className="lg:col-span-2">
+            <div className="lg:col-span-2 space-y-6">
               <Card className="bg-gray-800 border-gray-700 text-white">
                 <div className="p-6">
                   <h2 className="text-xl font-bold mb-4">About this lesson</h2>
-                  <p className="text-gray-300 mb-4">
-                    In this lesson, we'll learn how to simplify algebraic expressions by combining like terms 
-                    and using the distributive property. This is a fundamental skill that will help you solve 
-                    more complex equations.
-                  </p>
-                  <div className="space-y-2">
-                    <h3 className="font-semibold">What you'll learn:</h3>
-                    <ul className="list-disc list-inside text-gray-300 space-y-1">
-                      <li>Identifying like terms</li>
-                      <li>Combining like terms correctly</li>
-                      <li>Using the distributive property</li>
-                      <li>Simplifying complex expressions</li>
-                    </ul>
-                  </div>
+                  <p className="text-gray-300">{currentLesson?.description || data.course.description}</p>
                 </div>
               </Card>
+
+              {data.materials.length > 0 && (
+                <Card className="bg-gray-800 border-gray-700 text-white">
+                  <div className="p-6">
+                    <h2 className="text-lg font-bold mb-3">Learning Materials</h2>
+                    <div className="space-y-2">
+                      {data.materials.map((m: any) => (
+                        <a key={m.id} href={m.url} target="_blank" rel="noreferrer" className="flex items-center justify-between p-3 rounded-lg bg-gray-700 hover:bg-gray-600 text-sm">
+                          <span>{m.name}</span>
+                          <Download className="h-4 w-4 text-gray-300" />
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                </Card>
+              )}
             </div>
 
             {/* Lesson List */}
@@ -147,40 +169,33 @@ export default function CoursePlayer() {
                     {modules.map((module) => (
                       <div key={module.id}>
                         <h4 className="font-semibold text-sm mb-2 text-gray-300">
-                          Module {module.id}: {module.title}
+                          Module {module.number}: {module.title}
                         </h4>
                         <div className="space-y-1">
-                          {module.lessons.map((lesson) => (
-                            <button
-                              key={lesson.id}
-                              className={`w-full text-left p-3 rounded-lg flex items-start gap-3 transition-colors ${
-                                lesson.current
-                                  ? "bg-green-600 text-white"
-                                  : lesson.completed
-                                  ? "bg-gray-700 hover:bg-gray-600"
-                                  : lesson.locked
-                                  ? "bg-gray-900 opacity-50 cursor-not-allowed"
-                                  : "bg-gray-700 hover:bg-gray-600"
-                              }`}
-                              disabled={lesson.locked}
-                            >
-                              <div className="flex-shrink-0 mt-0.5">
-                                {lesson.completed ? (
-                                  <CheckCircle2 className="h-4 w-4 text-green-400" />
-                                ) : lesson.locked ? (
-                                  <Lock className="h-4 w-4 text-gray-500" />
-                                ) : lesson.current ? (
-                                  <Play className="h-4 w-4" />
-                                ) : (
-                                  <Play className="h-4 w-4 text-gray-400" />
-                                )}
-                              </div>
-                              <div className="flex-1 min-w-0">
-                                <p className="text-sm font-medium truncate">{lesson.title}</p>
-                                <p className="text-xs text-gray-400">{lesson.duration}</p>
-                              </div>
-                            </button>
-                          ))}
+                          {module.lessons.map((lesson) => {
+                            const current = lesson.id === currentId;
+                            return (
+                              <button
+                                key={lesson.id}
+                                onClick={() => setCurrentId(lesson.id)}
+                                className={`w-full text-left p-3 rounded-lg flex items-start gap-3 transition-colors ${
+                                  current ? "bg-green-600 text-white" : "bg-gray-700 hover:bg-gray-600"
+                                }`}
+                              >
+                                <div className="flex-shrink-0 mt-0.5">
+                                  {lesson.completed ? (
+                                    <CheckCircle2 className={`h-4 w-4 ${current ? "text-white" : "text-green-400"}`} />
+                                  ) : (
+                                    <Play className={`h-4 w-4 ${current ? "" : "text-gray-400"}`} />
+                                  )}
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <p className="text-sm font-medium truncate">{lesson.title}</p>
+                                  <p className={`text-xs ${current ? "text-green-100" : "text-gray-400"}`}>{lesson.duration}</p>
+                                </div>
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                     ))}

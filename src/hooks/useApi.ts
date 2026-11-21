@@ -1,12 +1,14 @@
 import { useState, useEffect, useCallback } from 'react';
 import { apiClient, ApiError } from '../lib/apiClient';
 
-export function useApi<T>(endpoint: string, options?: RequestInit) {
+/** Fetches `endpoint` on mount and whenever it changes. Pass null to skip. */
+export function useApi<T>(endpoint: string | null, options?: RequestInit) {
   const [data, setData] = useState<T | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [isLoading, setIsLoading] = useState<boolean>(!!endpoint);
   const [error, setError] = useState<ApiError | null>(null);
 
   const execute = useCallback(async () => {
+    if (!endpoint) { setIsLoading(false); return; }
     setIsLoading(true);
     setError(null);
     try {

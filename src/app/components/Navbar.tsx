@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
-import { Link, useLocation } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
+import { clearSession, dashboardPath, getSessionUser } from "../../lib/apiClient";
 import { Button } from "./ui/button";
 import { GraduationCap, ChevronDown, CheckCircle, Menu, X } from "lucide-react";
 import { useLanguage, LANGUAGES, LangCode } from "../context/LanguageContext";
@@ -10,6 +11,9 @@ export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const langRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
+  const navigate = useNavigate();
+  const user = getSessionUser();
+  const logout = () => { clearSession(); navigate("/"); };
 
   const pathname = location.pathname;
 
@@ -102,12 +106,23 @@ export default function Navbar() {
             )}
           </div>
 
-          <Button variant="outline" size="sm" asChild>
-            <Link to="/login">{t("nav.login") || "Login"}</Link>
-          </Button>
-          <Button size="sm" className="bg-green-600 hover:bg-green-700 text-white" asChild>
-            <Link to="/register">{t("nav.getStarted") || "Get Started"}</Link>
-          </Button>
+          {user ? (
+            <>
+              <Button variant="outline" size="sm" onClick={logout}>Logout</Button>
+              <Button size="sm" className="bg-green-600 hover:bg-green-700 text-white" asChild>
+                <Link to={dashboardPath(user.role)}>My Dashboard</Link>
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button variant="outline" size="sm" asChild>
+                <Link to="/login">{t("nav.login") || "Login"}</Link>
+              </Button>
+              <Button size="sm" className="bg-green-600 hover:bg-green-700 text-white" asChild>
+                <Link to="/register">{t("nav.getStarted") || "Get Started"}</Link>
+              </Button>
+            </>
+          )}
         </div>
 
         {/* Mobile Hamburger Toggle */}
@@ -164,12 +179,23 @@ export default function Navbar() {
             </div>
 
             <div className="grid grid-cols-2 gap-2 pt-1">
-              <Button variant="outline" size="sm" asChild className="w-full">
-                <Link to="/login">{t("nav.login") || "Login"}</Link>
-              </Button>
-              <Button size="sm" className="bg-green-600 hover:bg-green-700 text-white w-full" asChild>
-                <Link to="/register">{t("nav.getStarted") || "Register"}</Link>
-              </Button>
+              {user ? (
+                <>
+                  <Button variant="outline" size="sm" className="w-full" onClick={logout}>Logout</Button>
+                  <Button size="sm" className="bg-green-600 hover:bg-green-700 text-white w-full" asChild>
+                    <Link to={dashboardPath(user.role)}>My Dashboard</Link>
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button variant="outline" size="sm" asChild className="w-full">
+                    <Link to="/login">{t("nav.login") || "Login"}</Link>
+                  </Button>
+                  <Button size="sm" className="bg-green-600 hover:bg-green-700 text-white w-full" asChild>
+                    <Link to="/register">{t("nav.getStarted") || "Register"}</Link>
+                  </Button>
+                </>
+              )}
             </div>
           </div>
         </div>

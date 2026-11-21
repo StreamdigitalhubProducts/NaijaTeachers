@@ -18,29 +18,42 @@ import Payments from "./pages/Payments";
 import Withdrawals from "./pages/Withdrawals";
 import About from "./pages/About";
 import NotFound from "./pages/NotFound";
+import ResetPassword from "./pages/ResetPassword";
+import Certificate from "./pages/Certificate";
+import Terms from "./pages/Terms";
+import Privacy from "./pages/Privacy";
+import Help from "./pages/Help";
+import { guarded } from "./components/RequireAuth";
+import RouteError from "./components/RouteError";
 
 export const router = createHashRouter([
   {
     path: "/",
     Component: Layout,
+    errorElement: <RouteError />,
     children: [
       { index: true, Component: LandingPage },
       { path: "login", Component: Login },
       { path: "register", Component: Register },
-      { path: "teacher-dashboard", Component: TeacherDashboard },
-      { path: "parent-dashboard", Component: ParentDashboard },
-      { path: "student-dashboard", Component: StudentDashboard },
-      { path: "admin-dashboard", Component: AdminDashboard },
+      { path: "reset-password", Component: ResetPassword },
+      { path: "certificate/:id", Component: Certificate },
+      { path: "teacher-dashboard", Component: guarded(TeacherDashboard, ["teacher"]) },
+      { path: "parent-dashboard", Component: guarded(ParentDashboard, ["parent"]) },
+      { path: "student-dashboard", Component: guarded(StudentDashboard, ["student"]) },
+      { path: "admin-dashboard", Component: guarded(AdminDashboard, ["admin"]) },
       { path: "find-teachers", Component: TeacherSearch },
       { path: "teacher/:id", Component: TeacherProfile },
       { path: "courses", Component: CourseMarketplace },
       { path: "course/:id", Component: CourseDetails },
-      { path: "learn/:courseId", Component: CoursePlayer },
-      { path: "create-course", Component: CourseBuilder },
-      { path: "session/:id", Component: LiveSession },
+      { path: "learn/:courseId", Component: guarded(CoursePlayer) },
+      { path: "create-course", Component: guarded(CourseBuilder, ["teacher"]) },
+      { path: "session/:id", Component: guarded(LiveSession) },
       { path: "about", Component: About },
-      { path: "payments", Component: Payments },
-      { path: "withdrawals", Component: Withdrawals },
+      { path: "terms", Component: Terms },
+      { path: "privacy", Component: Privacy },
+      { path: "help", Component: Help },
+      { path: "payments", Component: guarded(Payments) },
+      { path: "withdrawals", Component: guarded(Withdrawals, ["teacher"]) },
       { path: "*", Component: NotFound },
     ],
   },

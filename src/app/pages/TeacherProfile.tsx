@@ -6,64 +6,30 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs"
 import { Calendar } from "../components/ui/calendar";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
-  GraduationCap, Star, MapPin, CheckCircle, Video, BookOpen,
-  Calendar as CalendarIcon, X, CreditCard, Lock, ChevronRight,
-  Clock, AlertCircle, Loader2, ThumbsUp, Send, Award, Shield
+  Star, MapPin, CheckCircle, Video, BookOpen,
+  Calendar as CalendarIcon, X, Lock,
+  Clock, AlertCircle, Loader2, Send, Award, Shield, User
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
+import { toast } from "sonner";
 import Navbar from "../components/Navbar";
+import { useApi } from "../../hooks/useApi";
+import { api, completeCheckout, getSessionUser } from "../../lib/apiClient";
+import { usePlatformConfig } from "../../lib/platform";
 
-// ── Static data ───────────────────────────────────────────────────────────────
-
-const TEACHER = {
-  name: "Mr. Ade Olawale",
-  initials: "AO",
-  verified: true,
-  badge: "Expert",
-  location: "Lagos, Nigeria",
-  rating: 4.8,
-  reviews: 124,
-  sessionsCompleted: 247,
-  hourlyRate: 5000,
-  bio: "Experienced mathematics and physics teacher with over 10 years of teaching experience. Passionate about making complex concepts simple and helping students excel in WAEC, NECO, and JAMB examinations. I use visual aids and problem-solving patterns to build deep understanding.",
-  subjects: ["Mathematics", "Physics"],
-  grades: ["JSS 1-3", "SS 1-3"],
-  qualifications: ["B.Ed Mathematics — University of Lagos", "M.Sc Physics — University of Ibadan", "TRCN Certified Teacher (2015)", "WAEC Marking Scheme Trained"],
-  courses: [
-    { title: "JSS2 Mathematics Complete Course", enrollments: 247, rating: 4.8 },
-    { title: "SS1 Physics Fundamentals", enrollments: 183, rating: 4.7 },
-  ],
-  availableDays: ["Monday", "Wednesday", "Friday", "Saturday"],
+type Teacher = {
+  id: string; name: string; initials: string; avatarUrl?: string | null; verified: boolean; badge: string; location: string; rating: number; reviews: number;
+  sessionsCompleted: number; hourlyRate: number; bio: string; subjects: string[]; grades: string[]; qualifications: string[];
+  courses: { id: string; title: string; enrollments: number; rating: number }[]; availableDays: string[];
+  reviewList: { id: string; name: string; initials: string; rating: number; date: string; session: string; text: string }[];
 };
 
-const TIME_SLOTS = [
-  { label: "8:00 AM",  value: "08:00" },
-  { label: "9:00 AM",  value: "09:00" },
-  { label: "10:00 AM", value: "10:00" },
-  { label: "11:00 AM", value: "11:00" },
-  { label: "12:00 PM", value: "12:00" },
-  { label: "2:00 PM",  value: "14:00" },
-  { label: "3:00 PM",  value: "15:00" },
-  { label: "4:00 PM",  value: "16:00" },
-  { label: "5:00 PM",  value: "17:00" },
-  { label: "6:00 PM",  value: "18:00" },
-];
+type Slot = { value: string; label: string; available: boolean; booked: boolean };
 
-const UNAVAILABLE_SLOTS = ["09:00", "14:00", "17:00"];
+const DURATIONS = [1, 1.5, 2].map(h => ({ value: h, label: h === 1 ? "1 hour" : `${h} hours` }));
 
-const DURATIONS = [
-  { label: "1 hour", value: 1, price: 5000 },
-  { label: "1.5 hours", value: 1.5, price: 7500 },
-  { label: "2 hours", value: 2, price: 10000 },
-];
-
-const INITIAL_REVIEWS = [
-  { id: 1, name: "Mrs. Adaobi Okafor", initials: "AO", rating: 5, date: "12 Jun 2026", session: "WAEC Mathematics Prep", text: "Exceptional teacher! My daughter went from failing maths to scoring an A1 in WAEC. Mr. Olawale breaks down every step patiently and checks understanding before moving on. Highly recommended." },
-  { id: 2, name: "Mr. Emeka Nwosu", initials: "EN", rating: 5, date: "3 Jun 2026", session: "Physics — Mechanics", text: "Best physics tutor I have ever encountered. He explains concepts with real-world examples and makes sure you understand the 'why' before the 'how'. My son's confidence has completely transformed." },
-  { id: 3, name: "Miss Temi Oladele", initials: "TO", rating: 4, date: "28 May 2026", session: "Further Mathematics", text: "Very thorough and professional. The session started exactly on time. Would have given 5 stars but the internet connection cut out briefly in the second hour. Content was excellent though." },
-  { id: 4, name: "Alhaji Usman Abdullahi", initials: "UA", rating: 5, date: "15 May 2026", session: "JAMB Mathematics", text: "My son scored 98/100 in mathematics in JAMB after 8 sessions with Mr. Olawale. He gives you the shortcuts and mental models that textbooks don't. Worth every naira." },
-  { id: 5, name: "Mrs. Grace Adeleke", initials: "GA", rating: 4, date: "2 May 2026", session: "SS2 Physics", text: "Good teacher who clearly knows his subject. The booking process was smooth and the session room worked perfectly. My daughter is much more confident with physics now." },
-];
+/** YYYY-MM-DD in the browser's local calendar (sessions are scheduled in Lagos time) */
+const isoDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 // ── Sub-components ────────────────────────────────────────────────────────────
 
@@ -98,66 +64,54 @@ function StarPicker({ value, onChange }: { value: number; onChange: (v: number) 
   );
 }
 
-// ── Payment modal stages ──────────────────────────────────────────────────────
+// ── Payment modal ─────────────────────────────────────────────────────────────
 
 type BookingInfo = {
   date: Date;
   time: string;
   timeLabel: string;
-  duration: typeof DURATIONS[0];
+  durationHours: number;
+  price: number;
   subject: string;
   notes: string;
+  studentId: string;
+  childName: string;
 };
 
 type PaymentStage = "form" | "processing" | "success" | "failed";
 
 function PaymentModal({
+  teacher,
   booking,
   onClose,
   onSuccess,
 }: {
+  teacher: Teacher;
   booking: BookingInfo;
   onClose: () => void;
   onSuccess: () => void;
 }) {
   const [stage, setStage] = useState<PaymentStage>("form");
-  const [card, setCard] = useState({ number: "", expiry: "", cvv: "", name: "" });
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState("");
+  const config = usePlatformConfig();
+  const hold = config ? `${config.escrowHoldHours} hours` : "a short hold period";
 
   const dateStr = booking.date.toLocaleDateString("en-NG", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
-  function formatCardNumber(v: string) {
-    return v.replace(/\D/g, "").slice(0, 16).replace(/(.{4})/g, "$1 ").trim();
-  }
-
-  function formatExpiry(v: string) {
-    const digits = v.replace(/\D/g, "").slice(0, 4);
-    return digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits;
-  }
-
-  function validate() {
-    const e: Record<string, string> = {};
-    if (card.number.replace(/\s/g, "").length < 16) e.number = "Enter a valid 16-digit card number";
-    if (card.expiry.length < 5) e.expiry = "Enter expiry as MM/YY";
-    if (card.cvv.length < 3) e.cvv = "Enter 3-digit CVV";
-    if (!card.name.trim()) e.name = "Cardholder name is required";
-    return e;
-  }
-
-  function handlePay() {
-    const e = validate();
-    if (Object.keys(e).length) { setErrors(e); return; }
-    setErrors({});
+  async function handlePay() {
     setStage("processing");
-    // Simulate Paystack processing — randomly succeed or succeed (demo always succeeds with low probability of fail for demo)
-    setTimeout(() => {
-      setStage(Math.random() > 0.2 ? "success" : "failed");
-    }, 2800);
-  }
-
-  function handleRetry() {
-    setCard({ number: "", expiry: "", cvv: "", name: "" });
-    setStage("form");
+    setError("");
+    try {
+      const checkout = await api.post("/sessions", {
+        teacherId: teacher.id, studentId: booking.studentId, date: isoDate(booking.date), time: booking.time,
+        durationHours: booking.durationHours, subject: booking.subject, notes: booking.notes || undefined,
+      });
+      const result = await completeCheckout(checkout, "/parent-dashboard");
+      setStage(result.status === "successful" ? "success" : "failed");
+    } catch (e: any) {
+      setError(e.message);
+      setStage("failed");
+    }
   }
 
   return (
@@ -170,7 +124,6 @@ function PaymentModal({
         >
           {stage === "form" && (
             <>
-              {/* Paystack-style header */}
               <div className="bg-gradient-to-r from-green-700 to-green-600 px-6 py-5 text-white">
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2">
@@ -181,81 +134,34 @@ function PaymentModal({
                     <X className="h-5 w-5" />
                   </button>
                 </div>
-                <Dialog.Title className="text-xl font-bold">Pay ₦{booking.duration.price.toLocaleString()}</Dialog.Title>
+                <Dialog.Title className="text-xl font-bold">Pay ₦{booking.price.toLocaleString()}</Dialog.Title>
                 <p className="text-green-100 text-sm mt-0.5">
-                  Session with {TEACHER.name} · {booking.timeLabel} · {dateStr}
+                  Session with {teacher.name} · {booking.timeLabel} · {dateStr}
                 </p>
               </div>
 
               <div className="p-6 space-y-4">
-                {/* Session summary */}
                 <div className="bg-gray-50 rounded-xl p-4 text-sm space-y-1.5">
-                  <div className="flex justify-between text-gray-600"><span>Duration</span><span className="font-medium text-gray-900">{booking.duration.label}</span></div>
+                  <div className="flex justify-between text-gray-600"><span>Student</span><span className="font-medium text-gray-900">{booking.childName}</span></div>
+                  <div className="flex justify-between text-gray-600"><span>Duration</span><span className="font-medium text-gray-900">{DURATIONS.find(d => d.value === booking.durationHours)?.label}</span></div>
                   <div className="flex justify-between text-gray-600"><span>Subject</span><span className="font-medium text-gray-900">{booking.subject}</span></div>
-                  <div className="flex justify-between text-gray-600"><span>Held in escrow</span><span className="font-medium text-green-700">Released after session</span></div>
+                  <div className="flex justify-between text-gray-600"><span>Held in escrow</span><span className="font-medium text-green-700">Released {hold} after the session</span></div>
                   <div className="border-t border-gray-200 pt-1.5 mt-1.5 flex justify-between font-semibold text-gray-900">
-                    <span>Total</span><span>₦{booking.duration.price.toLocaleString()}</span>
+                    <span>Total</span><span>₦{booking.price.toLocaleString()}</span>
                   </div>
                 </div>
 
-                {/* Card form */}
-                <div className="space-y-3">
-                  <div>
-                    <label className="text-xs font-medium text-gray-600 mb-1 block">Card Number</label>
-                    <div className="relative">
-                      <CreditCard className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                      <input
-                        className={`w-full pl-10 pr-4 py-2.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500 font-mono ${errors.number ? "border-red-400 bg-red-50" : "border-gray-200"}`}
-                        placeholder="0000 0000 0000 0000"
-                        value={card.number}
-                        onChange={e => setCard(p => ({ ...p, number: formatCardNumber(e.target.value) }))}
-                      />
-                    </div>
-                    {errors.number && <p className="text-xs text-red-500 mt-0.5">{errors.number}</p>}
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="text-xs font-medium text-gray-600 mb-1 block">Expiry</label>
-                      <input
-                        className={`w-full px-3 py-2.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500 font-mono ${errors.expiry ? "border-red-400 bg-red-50" : "border-gray-200"}`}
-                        placeholder="MM/YY"
-                        value={card.expiry}
-                        onChange={e => setCard(p => ({ ...p, expiry: formatExpiry(e.target.value) }))}
-                      />
-                      {errors.expiry && <p className="text-xs text-red-500 mt-0.5">{errors.expiry}</p>}
-                    </div>
-                    <div>
-                      <label className="text-xs font-medium text-gray-600 mb-1 block">CVV</label>
-                      <input
-                        className={`w-full px-3 py-2.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500 font-mono ${errors.cvv ? "border-red-400 bg-red-50" : "border-gray-200"}`}
-                        placeholder="123"
-                        maxLength={4}
-                        value={card.cvv}
-                        onChange={e => setCard(p => ({ ...p, cvv: e.target.value.replace(/\D/g, "") }))}
-                      />
-                      {errors.cvv && <p className="text-xs text-red-500 mt-0.5">{errors.cvv}</p>}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-medium text-gray-600 mb-1 block">Cardholder Name</label>
-                    <input
-                      className={`w-full px-3 py-2.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500 ${errors.name ? "border-red-400 bg-red-50" : "border-gray-200"}`}
-                      placeholder="As it appears on card"
-                      value={card.name}
-                      onChange={e => setCard(p => ({ ...p, name: e.target.value }))}
-                    />
-                    {errors.name && <p className="text-xs text-red-500 mt-0.5">{errors.name}</p>}
-                  </div>
-                </div>
+                <p className="text-xs text-gray-500">
+                  You will be redirected to Paystack to enter your card or bank details securely.
+                  {config?.testMode && <span className="block mt-1 text-amber-700">Paystack test mode — use a Paystack test card.</span>}
+                </p>
 
                 <Button onClick={handlePay} className="w-full bg-green-600 hover:bg-green-700 h-11 text-base font-semibold">
-                  <Lock className="h-4 w-4 mr-2" />Pay ₦{booking.duration.price.toLocaleString()}
+                  <Lock className="h-4 w-4 mr-2" />Continue to Paystack · ₦{booking.price.toLocaleString()}
                 </Button>
 
                 <p className="text-xs text-center text-gray-400">
-                  Your payment is held in escrow and only released to the teacher after your session is completed.
+                  Your payment is held in escrow and released to the teacher {hold} after the session is completed, unless you raise a dispute.
                 </p>
               </div>
             </>
@@ -264,8 +170,8 @@ function PaymentModal({
           {stage === "processing" && (
             <div className="p-10 text-center">
               <Loader2 className="h-14 w-14 text-green-600 animate-spin mx-auto mb-5" />
-              <Dialog.Title className="text-xl font-bold text-gray-900 mb-2">Processing Payment</Dialog.Title>
-              <p className="text-gray-500">Securely charging your card via Paystack…</p>
+              <Dialog.Title className="text-xl font-bold text-gray-900 mb-2">Opening Paystack</Dialog.Title>
+              <p className="text-gray-500">Reserving your slot and taking you to the secure payment page…</p>
               <p className="text-xs text-gray-400 mt-3">Do not close this window.</p>
             </div>
           )}
@@ -279,15 +185,13 @@ function PaymentModal({
               <p className="text-gray-600 mb-6">Your session has been booked and payment is held securely in escrow.</p>
 
               <div className="bg-green-50 border border-green-200 rounded-xl p-4 text-sm text-left space-y-2 mb-6">
-                <div className="flex justify-between"><span className="text-gray-500">Teacher</span><span className="font-medium">{TEACHER.name}</span></div>
+                <div className="flex justify-between"><span className="text-gray-500">Teacher</span><span className="font-medium">{teacher.name}</span></div>
+                <div className="flex justify-between"><span className="text-gray-500">Student</span><span className="font-medium">{booking.childName}</span></div>
                 <div className="flex justify-between"><span className="text-gray-500">Date</span><span className="font-medium">{booking.date.toLocaleDateString("en-NG", { day: "numeric", month: "long", year: "numeric" })}</span></div>
                 <div className="flex justify-between"><span className="text-gray-500">Time</span><span className="font-medium">{booking.timeLabel}</span></div>
-                <div className="flex justify-between"><span className="text-gray-500">Duration</span><span className="font-medium">{booking.duration.label}</span></div>
                 <div className="flex justify-between"><span className="text-gray-500">Subject</span><span className="font-medium">{booking.subject}</span></div>
-                <div className="flex justify-between"><span className="text-gray-500">Amount paid</span><span className="font-semibold text-green-700">₦{booking.duration.price.toLocaleString()}</span></div>
+                <div className="flex justify-between"><span className="text-gray-500">Amount paid</span><span className="font-semibold text-green-700">₦{booking.price.toLocaleString()}</span></div>
               </div>
-
-              <p className="text-xs text-gray-500 mb-6">You will receive a confirmation email with your session link. The teacher has been notified.</p>
 
               <div className="flex gap-3">
                 <Button variant="outline" onClick={onClose} className="flex-1">Back to Profile</Button>
@@ -303,23 +207,11 @@ function PaymentModal({
               <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-5">
                 <AlertCircle className="h-10 w-10 text-red-600" />
               </div>
-              <Dialog.Title className="text-2xl font-bold text-gray-900 mb-2">Payment Failed</Dialog.Title>
-              <p className="text-gray-600 mb-2">We could not process your payment. Your card was not charged.</p>
-              <p className="text-sm text-gray-500 mb-6">This could be due to insufficient funds, an incorrect card detail, or your bank declining the transaction.</p>
-
-              <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-left mb-6">
-                <p className="font-medium text-red-700">Common causes:</p>
-                <ul className="list-disc list-inside text-red-600 mt-1 space-y-0.5">
-                  <li>Insufficient account balance</li>
-                  <li>Card not enabled for online payments</li>
-                  <li>Incorrect CVV or expiry date</li>
-                  <li>Bank transaction limit exceeded</li>
-                </ul>
-              </div>
-
+              <Dialog.Title className="text-2xl font-bold text-gray-900 mb-2">Booking Failed</Dialog.Title>
+              <p className="text-gray-600 mb-6">{error || "We could not complete your payment. You have not been charged."}</p>
               <div className="flex gap-3">
-                <Button variant="outline" onClick={onClose} className="flex-1">Cancel</Button>
-                <Button className="flex-1 bg-green-600 hover:bg-green-700" onClick={handleRetry}>
+                <Button variant="outline" onClick={onClose} className="flex-1">Close</Button>
+                <Button className="flex-1 bg-green-600 hover:bg-green-700" onClick={() => setStage("form")}>
                   Try Again
                 </Button>
               </div>
@@ -333,16 +225,25 @@ function PaymentModal({
 
 // ── Review Write Modal ────────────────────────────────────────────────────────
 
-function WriteReviewModal({ onClose, onSubmit }: { onClose: () => void; onSubmit: (r: { rating: number; text: string; session: string }) => void }) {
+function WriteReviewModal({ teacher, onClose, onSubmitted }: { teacher: Teacher; onClose: () => void; onSubmitted: () => void }) {
   const [rating, setRating] = useState(0);
   const [text, setText] = useState("");
-  const [session, setSession] = useState("Mathematics Tutoring");
+  const [session, setSession] = useState(teacher.subjects[0] ? `${teacher.subjects[0]} Tutoring` : "");
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
 
-  function handleSubmit() {
+  async function handleSubmit() {
     if (rating === 0) { setError("Please select a star rating."); return; }
     if (text.trim().length < 20) { setError("Please write at least 20 characters in your review."); return; }
-    onSubmit({ rating, text, session });
+    setSaving(true);
+    try {
+      await api.post(`/teachers/${teacher.id}/reviews`, { rating, text, topic: session || undefined });
+      onSubmitted();
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -357,7 +258,7 @@ function WriteReviewModal({ onClose, onSubmit }: { onClose: () => void; onSubmit
             <div className="flex items-start justify-between mb-5">
               <div>
                 <Dialog.Title className="text-xl font-bold text-gray-900">Write a Review</Dialog.Title>
-                <p className="text-sm text-gray-500 mt-0.5">Share your experience with {TEACHER.name}</p>
+                <p className="text-sm text-gray-500 mt-0.5">Share your experience with {teacher.name}</p>
               </div>
               <button onClick={onClose} className="text-gray-400 hover:text-gray-700"><X className="h-5 w-5" /></button>
             </div>
@@ -403,8 +304,8 @@ function WriteReviewModal({ onClose, onSubmit }: { onClose: () => void; onSubmit
 
               <div className="flex gap-3 pt-1">
                 <Button variant="outline" onClick={onClose} className="flex-1">Cancel</Button>
-                <Button onClick={handleSubmit} className="flex-1 bg-green-600 hover:bg-green-700">
-                  <Send className="h-4 w-4 mr-2" />Submit Review
+                <Button onClick={handleSubmit} disabled={saving} className="flex-1 bg-green-600 hover:bg-green-700">
+                  <Send className="h-4 w-4 mr-2" />{saving ? "Submitting…" : "Submit Review"}
                 </Button>
               </div>
             </div>
@@ -417,30 +318,69 @@ function WriteReviewModal({ onClose, onSubmit }: { onClose: () => void; onSubmit
 
 // ── Booking Sidebar ───────────────────────────────────────────────────────────
 
-function BookingSidebar({ onConfirm }: { onConfirm: (info: BookingInfo) => void }) {
+function BookingSidebar({ teacher, onConfirm }: { teacher: Teacher; onConfirm: (info: BookingInfo) => void }) {
+  const navigate = useNavigate();
+  const user = getSessionUser();
+  const isParent = user?.role.toLowerCase() === "parent";
+  const { data: parentData } = useApi<any>(isParent ? "/parent/dashboard" : null);
+  const children: { id: string; name: string }[] = parentData?.children || [];
+
   const [date, setDate] = useState<Date | undefined>(new Date());
+  const [slots, setSlots] = useState<Slot[]>([]);
+  const [loadingSlots, setLoadingSlots] = useState(false);
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
-  const [selectedDuration, setSelectedDuration] = useState(DURATIONS[0]);
-  const [subject, setSubject] = useState(TEACHER.subjects[0]);
+  const [durationHours, setDurationHours] = useState(1);
+  const [subject, setSubject] = useState(teacher.subjects[0]);
+  const [studentId, setStudentId] = useState("");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
 
+  useEffect(() => { if (!studentId && children[0]) setStudentId(children[0].id); }, [children, studentId]);
+
+  useEffect(() => {
+    if (!date) return;
+    setLoadingSlots(true);
+    api.get<{ slots: Slot[] }>(`/teachers/${teacher.id}/slots?date=${isoDate(date)}`)
+      .then(r => setSlots(r.slots))
+      .catch(e => setError(e.message))
+      .finally(() => setLoadingSlots(false));
+  }, [date, teacher.id]);
+
   function handleBook() {
+    if (!user) { navigate(`/login?next=${encodeURIComponent(`/teacher/${teacher.id}?book=1`)}`); return; }
+    if (!isParent) { setError("Only parent accounts can book sessions."); return; }
+    if (!children.length) { setError("Add a child on your dashboard before booking."); return; }
     if (!date) { setError("Please select a date."); return; }
     if (!selectedTime) { setError("Please select a time slot."); return; }
     setError("");
-    const slot = TIME_SLOTS.find(s => s.value === selectedTime)!;
-    onConfirm({ date, time: selectedTime, timeLabel: slot.label, duration: selectedDuration, subject, notes });
+    const slot = slots.find(s => s.value === selectedTime)!;
+    const child = children.find(c => c.id === studentId)!;
+    onConfirm({ date, time: selectedTime, timeLabel: slot.label, durationHours, price: Math.round(teacher.hourlyRate * durationHours), subject, notes, studentId, childName: child.name });
   }
+
+  const openSlots = slots.filter(s => s.available).length;
 
   return (
     <Card className="sticky top-4 border border-gray-200 shadow-sm">
       <div className="bg-gradient-to-r from-green-700 to-green-600 px-5 py-4 rounded-t-lg">
         <p className="text-white text-sm font-medium opacity-90 mb-0.5">Session Rate</p>
-        <p className="text-white text-3xl font-bold">₦{TEACHER.hourlyRate.toLocaleString()}<span className="text-lg font-normal opacity-80"> /hr</span></p>
+        <p className="text-white text-3xl font-bold">₦{teacher.hourlyRate.toLocaleString()}<span className="text-lg font-normal opacity-80"> /hr</span></p>
       </div>
 
       <CardContent className="p-5 space-y-5">
+        {isParent && (
+          <div>
+            <p className="text-sm font-semibold text-gray-700 mb-2 flex items-center gap-1.5"><User className="h-4 w-4 text-green-600" />Session For</p>
+            {children.length ? (
+              <select className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white" value={studentId} onChange={e => setStudentId(e.target.value)}>
+                {children.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            ) : (
+              <p className="text-xs text-gray-500">No children yet — <Link to="/parent-dashboard" className="text-green-700 underline">add a child</Link> first.</p>
+            )}
+          </div>
+        )}
+
         {/* Date */}
         <div>
           <p className="text-sm font-semibold text-gray-700 mb-2 flex items-center gap-1.5"><CalendarIcon className="h-4 w-4 text-green-600" />Select Date</p>
@@ -455,10 +395,11 @@ function BookingSidebar({ onConfirm }: { onConfirm: (info: BookingInfo) => void 
 
         {/* Time slots */}
         <div>
-          <p className="text-sm font-semibold text-gray-700 mb-2 flex items-center gap-1.5"><Clock className="h-4 w-4 text-green-600" />Select Time</p>
+          <p className="text-sm font-semibold text-gray-700 mb-2 flex items-center gap-1.5"><Clock className="h-4 w-4 text-green-600" />Select Time <span className="font-normal text-gray-400 text-xs">(Lagos time)</span></p>
+          {loadingSlots ? <p className="text-xs text-gray-400">Checking availability…</p> : openSlots === 0 && <p className="text-xs text-gray-500 mb-2">No open slots on this day. Try another date.</p>}
           <div className="grid grid-cols-2 gap-2">
-            {TIME_SLOTS.map(slot => {
-              const unavailable = UNAVAILABLE_SLOTS.includes(slot.value);
+            {slots.map(slot => {
+              const unavailable = !slot.available;
               const selected = selectedTime === slot.value;
               return (
                 <button
@@ -472,7 +413,7 @@ function BookingSidebar({ onConfirm }: { onConfirm: (info: BookingInfo) => void 
                   `}
                 >
                   {slot.label}
-                  {unavailable && <span className="text-[10px] ml-1 opacity-70">Booked</span>}
+                  {slot.booked && <span className="text-[10px] ml-1 opacity-70">Booked</span>}
                 </button>
               );
             })}
@@ -486,12 +427,12 @@ function BookingSidebar({ onConfirm }: { onConfirm: (info: BookingInfo) => void 
             {DURATIONS.map(d => (
               <button
                 key={d.value}
-                onClick={() => setSelectedDuration(d)}
+                onClick={() => setDurationHours(d.value)}
                 className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg border text-sm transition-all
-                  ${selectedDuration.value === d.value ? "border-green-600 bg-green-50 text-green-700 font-medium" : "border-gray-200 text-gray-700 hover:border-gray-300"}`}
+                  ${durationHours === d.value ? "border-green-600 bg-green-50 text-green-700 font-medium" : "border-gray-200 text-gray-700 hover:border-gray-300"}`}
               >
                 <span>{d.label}</span>
-                <span className="font-semibold">₦{d.price.toLocaleString()}</span>
+                <span className="font-semibold">₦{Math.round(teacher.hourlyRate * d.value).toLocaleString()}</span>
               </button>
             ))}
           </div>
@@ -501,7 +442,7 @@ function BookingSidebar({ onConfirm }: { onConfirm: (info: BookingInfo) => void 
         <div>
           <p className="text-sm font-semibold text-gray-700 mb-2">Subject</p>
           <div className="grid grid-cols-2 gap-2">
-            {TEACHER.subjects.map(s => (
+            {teacher.subjects.map(s => (
               <button
                 key={s}
                 onClick={() => setSubject(s)}
@@ -533,12 +474,12 @@ function BookingSidebar({ onConfirm }: { onConfirm: (info: BookingInfo) => void 
         )}
 
         <Button onClick={handleBook} className="w-full bg-green-600 hover:bg-green-700 h-11 text-base font-semibold">
-          <Lock className="h-4 w-4 mr-2" />Proceed to Payment
+          <Lock className="h-4 w-4 mr-2" />{user ? "Proceed to Payment" : "Sign in to Book"}
         </Button>
 
         <div className="flex items-center justify-center gap-4 text-xs text-gray-400">
           <span className="flex items-center gap-1"><Shield className="h-3 w-3" />Escrow protected</span>
-          <span className="flex items-center gap-1"><Lock className="h-3 w-3" />SSL encrypted</span>
+          <span className="flex items-center gap-1"><Lock className="h-3 w-3" />Payments processed securely by Paystack</span>
         </div>
       </CardContent>
     </Card>
@@ -550,39 +491,40 @@ function BookingSidebar({ onConfirm }: { onConfirm: (info: BookingInfo) => void 
 export default function TeacherProfile() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const bookingRef = useRef<HTMLDivElement>(null);
   const [bookingInfo, setBookingInfo] = useState<BookingInfo | null>(null);
+  const { data: teacher, isLoading, error, refetch } = useApi<Teacher>(`/teachers/${id}`);
+  const [tab, setTab] = useState(searchParams.get("review") === "1" ? "reviews" : "qualifications");
+  const [showReviewModal, setShowReviewModal] = useState(false);
+  const [reviewSuccess, setReviewSuccess] = useState(false);
 
   useEffect(() => {
     if (searchParams.get("book") === "1" && bookingRef.current) {
       setTimeout(() => bookingRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 200);
     }
-  }, [searchParams]);
-  const [showReviewModal, setShowReviewModal] = useState(false);
-  const [reviews, setReviews] = useState(INITIAL_REVIEWS);
-  const [reviewSuccess, setReviewSuccess] = useState(false);
+    if (searchParams.get("review") === "1" && teacher) {
+      setShowReviewModal(true);
+      // Open once; otherwise the modal reappears when the profile reloads after submitting
+      setSearchParams(prev => { prev.delete("review"); return prev; }, { replace: true });
+    }
+  }, [searchParams, teacher]);
 
-  const avgRating = (reviews.reduce((a, r) => a + r.rating, 0) / reviews.length).toFixed(1);
+  if (isLoading) return <div className="min-h-screen bg-gray-50"><Navbar /><p className="text-center text-gray-500 py-20">Loading teacher…</p></div>;
+  if (error || !teacher) return <div className="min-h-screen bg-gray-50"><Navbar /><p className="text-center text-gray-500 py-20">{error?.message || "Teacher not found"}</p></div>;
+
+  const reviews = teacher.reviewList;
+  const avgRating = teacher.reviews ? teacher.rating.toFixed(1) : null;
   const ratingCounts = [5, 4, 3, 2, 1].map(n => ({
     n,
     count: reviews.filter(r => r.rating === n).length,
-    pct: Math.round((reviews.filter(r => r.rating === n).length / reviews.length) * 100),
+    pct: reviews.length ? Math.round((reviews.filter(r => r.rating === n).length / reviews.length) * 100) : 0,
   }));
 
-  function handleReviewSubmit(r: { rating: number; text: string; session: string }) {
-    const newReview = {
-      id: reviews.length + 1,
-      name: "You",
-      initials: "YO",
-      rating: r.rating,
-      date: new Date().toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" }),
-      session: r.session,
-      text: r.text,
-    };
-    setReviews(prev => [newReview, ...prev]);
+  function handleReviewSubmitted() {
     setShowReviewModal(false);
     setReviewSuccess(true);
+    refetch();
     setTimeout(() => setReviewSuccess(false), 4000);
   }
 
@@ -605,67 +547,71 @@ export default function TeacherProfile() {
         <div className="grid lg:grid-cols-3 gap-8">
           {/* Left: Teacher info + tabs */}
           <div className="lg:col-span-2 space-y-6">
-            {/* Profile card */}
             <Card className="border border-gray-200 shadow-sm">
               <CardContent className="p-6">
                 <div className="flex gap-5 mb-5">
-                  <div className="w-24 h-24 rounded-full bg-gradient-to-br from-green-600 to-green-800 flex items-center justify-center text-white text-3xl font-bold flex-shrink-0">
-                    {TEACHER.initials}
-                  </div>
+                  {teacher.avatarUrl ? (
+                    <img src={teacher.avatarUrl} alt={teacher.name} className="w-24 h-24 rounded-full object-cover flex-shrink-0" />
+                  ) : (
+                    <div className="w-24 h-24 rounded-full bg-gradient-to-br from-green-600 to-green-800 flex items-center justify-center text-white text-3xl font-bold flex-shrink-0">
+                      {teacher.initials}
+                    </div>
+                  )}
                   <div className="flex-1">
                     <div className="flex flex-wrap items-center gap-2 mb-1.5">
-                      <h1 className="text-2xl font-bold">{TEACHER.name}</h1>
-                      {TEACHER.verified && (
+                      <h1 className="text-2xl font-bold">{teacher.name}</h1>
+                      {teacher.verified && (
                         <Badge className="bg-green-600 text-xs">
                           <CheckCircle className="h-3 w-3 mr-1" />Verified
                         </Badge>
                       )}
-                      <span className="flex items-center gap-1 text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded font-medium">
-                        <Award className="h-3 w-3" />{TEACHER.badge}
-                      </span>
+                      {teacher.reviews > 0 && teacher.badge !== "None" && (
+                        <span className="flex items-center gap-1 text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded font-medium" title="Based on the number of family reviews">
+                          <Award className="h-3 w-3" />{teacher.badge}
+                        </span>
+                      )}
                     </div>
                     <div className="flex flex-wrap items-center gap-4 text-sm text-gray-600 mb-3">
-                      <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{TEACHER.location}</span>
+                      {teacher.location && <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{teacher.location}</span>}
                       <span className="flex items-center gap-1.5">
-                        <StarRating rating={Math.round(TEACHER.rating)} />
-                        <span className="font-semibold text-gray-800">{TEACHER.rating}</span>
-                        <span className="text-gray-500">({TEACHER.reviews} reviews)</span>
+                        <StarRating rating={Math.round(teacher.rating)} />
+                        <span className="font-semibold text-gray-800">{teacher.reviews ? teacher.rating : "New"}</span>
+                        {teacher.reviews > 0 && <span className="text-gray-500">({teacher.reviews} review{teacher.reviews === 1 ? "" : "s"})</span>}
                       </span>
-                      <span className="flex items-center gap-1"><Video className="h-3.5 w-3.5" />{TEACHER.sessionsCompleted} sessions</span>
+                      <span className="flex items-center gap-1"><Video className="h-3.5 w-3.5" />{teacher.sessionsCompleted} sessions</span>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
-                      {TEACHER.subjects.map(s => <Badge key={s} variant="outline" className="text-xs">{s}</Badge>)}
-                      {TEACHER.grades.map(g => <Badge key={g} variant="outline" className="text-xs bg-blue-50 text-blue-700 border-blue-200">{g}</Badge>)}
+                      {teacher.subjects.map(s => <Badge key={s} variant="outline" className="text-xs">{s}</Badge>)}
+                      {teacher.grades.map(g => <Badge key={g} variant="outline" className="text-xs bg-blue-50 text-blue-700 border-blue-200">{g}</Badge>)}
                     </div>
                   </div>
                 </div>
                 <div>
                   <h3 className="font-semibold text-gray-900 mb-1.5">About</h3>
-                  <p className="text-gray-600 text-sm leading-relaxed">{TEACHER.bio}</p>
+                  <p className="text-gray-600 text-sm leading-relaxed">{teacher.bio || "This teacher hasn't written an introduction yet."}</p>
                 </div>
 
-                {/* Availability tags */}
                 <div className="mt-4 flex flex-wrap gap-2">
-                  {TEACHER.availableDays.map(d => (
+                  {teacher.availableDays.map(d => (
                     <span key={d} className="text-xs bg-green-50 text-green-700 border border-green-200 px-2.5 py-1 rounded-full font-medium">{d}</span>
                   ))}
                 </div>
               </CardContent>
             </Card>
 
-            {/* Tabs */}
-            <Tabs defaultValue="qualifications">
+            <Tabs value={tab} onValueChange={setTab}>
               <TabsList>
                 <TabsTrigger value="qualifications">Qualifications</TabsTrigger>
-                <TabsTrigger value="courses">Courses</TabsTrigger>
-                <TabsTrigger value="reviews">Reviews ({reviews.length})</TabsTrigger>
+                <TabsTrigger value="courses">Courses ({teacher.courses.length})</TabsTrigger>
+                <TabsTrigger value="reviews">Reviews ({teacher.reviews})</TabsTrigger>
               </TabsList>
 
               <TabsContent value="qualifications" className="mt-4">
                 <Card className="border border-gray-200">
                   <CardHeader><CardTitle className="text-base">Qualifications & Certifications</CardTitle></CardHeader>
                   <CardContent className="space-y-3">
-                    {TEACHER.qualifications.map((q, i) => (
+                    {teacher.qualifications.length === 0 && <p className="text-sm text-gray-500">No qualifications listed.</p>}
+                    {teacher.qualifications.map((q, i) => (
                       <div key={i} className="flex items-start gap-3 p-3 bg-gray-50 rounded-lg">
                         <CheckCircle className="h-5 w-5 text-green-600 flex-shrink-0 mt-0.5" />
                         <span className="text-sm text-gray-800">{q}</span>
@@ -676,19 +622,20 @@ export default function TeacherProfile() {
               </TabsContent>
 
               <TabsContent value="courses" className="mt-4 space-y-3">
-                {TEACHER.courses.map((course, i) => (
-                  <Card key={i} className="border border-gray-200">
+                {teacher.courses.length === 0 && <p className="text-sm text-gray-500">No published courses yet.</p>}
+                {teacher.courses.map(course => (
+                  <Card key={course.id} className="border border-gray-200">
                     <CardContent className="p-4">
                       <div className="flex items-center justify-between">
                         <div>
                           <h4 className="font-semibold text-gray-900 mb-1">{course.title}</h4>
                           <div className="flex items-center gap-3 text-sm text-gray-600">
-                            <span className="flex items-center gap-1"><BookOpen className="h-3.5 w-3.5" />{course.enrollments} students</span>
-                            <span className="flex items-center gap-1.5"><StarRating rating={Math.round(course.rating)} />{course.rating}</span>
+                            <span className="flex items-center gap-1"><BookOpen className="h-3.5 w-3.5" />{course.enrollments} enrolment{course.enrollments === 1 ? "" : "s"}</span>
+                            <span className="flex items-center gap-1.5"><StarRating rating={Math.round(course.rating)} />{course.rating || "New"}</span>
                           </div>
                         </div>
                         <Button variant="outline" size="sm" asChild>
-                          <Link to={`/course/${i + 1}`}>View Course</Link>
+                          <Link to={`/course/${course.id}`}>View Course</Link>
                         </Button>
                       </div>
                     </CardContent>
@@ -699,12 +646,11 @@ export default function TeacherProfile() {
               <TabsContent value="reviews" className="mt-4">
                 <Card className="border border-gray-200">
                   <CardContent className="p-6">
-                    {/* Rating summary */}
                     <div className="flex gap-8 items-center mb-6 pb-6 border-b border-gray-100">
                       <div className="text-center flex-shrink-0">
-                        <p className="text-6xl font-bold text-gray-900">{avgRating}</p>
-                        <StarRating rating={Math.round(parseFloat(avgRating))} size="lg" />
-                        <p className="text-sm text-gray-500 mt-1">{reviews.length} reviews</p>
+                        <p className="text-6xl font-bold text-gray-900">{avgRating ?? "—"}</p>
+                        <StarRating rating={Math.round(teacher.rating)} size="lg" />
+                        <p className="text-sm text-gray-500 mt-1">{teacher.reviews} review{teacher.reviews === 1 ? "" : "s"}</p>
                       </div>
                       <div className="flex-1 space-y-1.5">
                         {ratingCounts.map(r => (
@@ -721,13 +667,14 @@ export default function TeacherProfile() {
                     </div>
 
                     <div className="flex items-center justify-between mb-4">
-                      <h3 className="font-semibold text-gray-900">Student Reviews</h3>
-                      <Button size="sm" onClick={() => setShowReviewModal(true)} className="bg-green-600 hover:bg-green-700">
+                      <h3 className="font-semibold text-gray-900">Family Reviews</h3>
+                      <Button size="sm" onClick={() => getSessionUser() ? setShowReviewModal(true) : navigate(`/login?next=${encodeURIComponent(`/teacher/${teacher.id}?review=1`)}`)} className="bg-green-600 hover:bg-green-700">
                         Write a Review
                       </Button>
                     </div>
 
                     <div className="space-y-5">
+                      {reviews.length === 0 && <p className="text-sm text-gray-500">No reviews yet. Families can review a teacher after a completed session.</p>}
                       {reviews.map(r => (
                         <div key={r.id} className="border-b border-gray-100 pb-5 last:border-0 last:pb-0">
                           <div className="flex items-start gap-3">
@@ -742,9 +689,6 @@ export default function TeacherProfile() {
                               </div>
                               <p className="text-xs text-gray-500 mb-1.5 flex items-center gap-1"><Video className="h-3 w-3" />Session: {r.session}</p>
                               <p className="text-sm text-gray-700 leading-relaxed">{r.text}</p>
-                              <button className="flex items-center gap-1 text-xs text-gray-400 hover:text-gray-600 mt-2 transition-colors">
-                                <ThumbsUp className="h-3 w-3" />Helpful
-                              </button>
                             </div>
                           </div>
                         </div>
@@ -756,27 +700,26 @@ export default function TeacherProfile() {
             </Tabs>
           </div>
 
-          {/* Right: Booking sidebar */}
           <div className="lg:col-span-1" ref={bookingRef}>
-            <BookingSidebar onConfirm={info => setBookingInfo(info)} />
+            <BookingSidebar teacher={teacher} onConfirm={info => setBookingInfo(info)} />
           </div>
         </div>
       </div>
 
-      {/* Booking payment modal */}
       {bookingInfo && (
         <PaymentModal
+          teacher={teacher}
           booking={bookingInfo}
           onClose={() => setBookingInfo(null)}
           onSuccess={() => navigate("/parent-dashboard")}
         />
       )}
 
-      {/* Write review modal */}
       {showReviewModal && (
         <WriteReviewModal
+          teacher={teacher}
           onClose={() => setShowReviewModal(false)}
-          onSubmit={handleReviewSubmit}
+          onSubmitted={handleReviewSubmitted}
         />
       )}
     </div>

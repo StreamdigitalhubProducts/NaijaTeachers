@@ -8,12 +8,17 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs"
 import { GraduationCap, User, Users, Info } from "lucide-react";
 import { toast } from "sonner";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
-import { apiClient } from "../../lib/apiClient";
+import { apiClient, dashboardPath, saveSession, SessionUser } from "../../lib/apiClient";
+import { useReference } from "../../lib/platform";
 
 export default function Register() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState("parent");
+  const [submitting, setSubmitting] = useState(false);
+  const reference = useReference();
+  const states = reference?.states ?? [];
+  const subjects = reference?.subjects ?? [];
 
   useEffect(() => {
     const role = searchParams.get("role");
@@ -27,11 +32,19 @@ export default function Register() {
     const password = String(data.get(`${userType}-password`) || '');
     const confirm = String(data.get(`${userType}-confirm`) || '');
     if (password !== confirm) { toast.error('Passwords do not match'); return; }
+    if (password.length < 8) { toast.error('Password must be at least 8 characters'); return; }
+    const field = (name: string) => String(data.get(`${userType}-${name}`) || '') || undefined;
+    setSubmitting(true);
     try {
-      await apiClient('/auth/register/' + userType, { method: 'POST', data: { firstName: data.get(`${userType}-firstname`), lastName: data.get(`${userType}-lastname`), email: data.get(`${userType}-email`), phone: data.get(`${userType}-phone`), state: data.get(`${userType}-state`), password, role: userType.toUpperCase() } });
-      toast.success("Registration successful! Please sign in.");
-      navigate("/login");
+      const result = await apiClient<{ accessToken: string; user: SessionUser }>('/auth/register/' + userType, {
+        method: 'POST',
+        data: { firstName: field('firstname'), lastName: field('lastname'), email: field('email'), phone: field('phone'), state: field('state'), subject: field('subject'), qualification: field('qualification'), password },
+      });
+      saveSession(result.accessToken, result.user);
+      toast.success(userType === 'teacher' ? "Account created! Upload your documents to get verified." : "Account created! Add your child to get started.");
+      navigate(dashboardPath(result.user.role));
     } catch (error: any) { toast.error(error?.message || 'Unable to register'); }
+    finally { setSubmitting(false); }
   };
 
   return (
@@ -98,19 +111,12 @@ export default function Register() {
 
                 <div className="space-y-2">
                   <Label htmlFor="parent-state">State of Residence</Label>
-                  <Select required>
-                    <SelectTrigger id="parent-state" name="parent-state">
+                  <Select required name="parent-state">
+                    <SelectTrigger id="parent-state">
                       <SelectValue placeholder="Select state" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="lagos">Lagos</SelectItem>
-                      <SelectItem value="abuja">Abuja FCT</SelectItem>
-                      <SelectItem value="rivers">Rivers</SelectItem>
-                      <SelectItem value="oyo">Oyo</SelectItem>
-                      <SelectItem value="kano">Kano</SelectItem>
-                      <SelectItem value="enugu">Enugu</SelectItem>
-                      <SelectItem value="delta">Delta</SelectItem>
-                      <SelectItem value="other">Other</SelectItem>
+                      {states.map(st => <SelectItem key={st} value={st}>{st}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>
@@ -129,14 +135,14 @@ export default function Register() {
                   <input type="checkbox" id="parent-terms" required className="mt-1" />
                   <label htmlFor="parent-terms" className="text-gray-600">
                     I agree to the{" "}
-                    <a href="#" className="text-green-600 hover:underline">Terms of Service</a> and{" "}
-                    <a href="#" className="text-green-600 hover:underline">Privacy Policy</a>. I understand
+                    <Link to="/terms" target="_blank" className="text-green-600 hover:underline">Terms of Service</Link> and{" "}
+                    <Link to="/privacy" target="_blank" className="text-green-600 hover:underline">Privacy Policy</Link>. I understand
                     that I am responsible for managing my child's account.
                   </label>
                 </div>
 
-                <Button type="submit" className="w-full bg-green-600 hover:bg-green-700 font-semibold">
-                  Create Parent Account
+                <Button type="submit" disabled={submitting} className="w-full bg-green-600 hover:bg-green-700 font-semibold">
+                  {submitting ? "Creating account…" : "Create Parent Account"}
                 </Button>
               </form>
             </TabsContent>
@@ -176,38 +182,42 @@ export default function Register() {
                   <Input id="teacher-phone" name="teacher-phone" type="tel" placeholder="+234 XXX XXX XXXX" required />
                 </div>
 
+                <div className="space-y-2">
+                  <Label htmlFor="teacher-state">State of Residence</Label>
+                  <Select required name="teacher-state">
+                    <SelectTrigger id="teacher-state">
+                      <SelectValue placeholder="Select state" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {states.map(st => <SelectItem key={st} value={st}>{st}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label htmlFor="teacher-subject">Primary Subject</Label>
-                    <Select required>
+                    <Select required name="teacher-subject">
                       <SelectTrigger id="teacher-subject">
                         <SelectValue placeholder="Select subject" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="mathematics">Mathematics</SelectItem>
-                        <SelectItem value="english">English Language</SelectItem>
-                        <SelectItem value="physics">Physics</SelectItem>
-                        <SelectItem value="chemistry">Chemistry</SelectItem>
-                        <SelectItem value="biology">Biology</SelectItem>
-                        <SelectItem value="economics">Economics</SelectItem>
-                        <SelectItem value="literature">Literature</SelectItem>
-                        <SelectItem value="government">Government</SelectItem>
-                        <SelectItem value="accounting">Accounting</SelectItem>
+                        {subjects.map(sub => <SelectItem key={sub} value={sub}>{sub}</SelectItem>)}
                       </SelectContent>
                     </Select>
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="teacher-level">Highest Qualification</Label>
-                    <Select required>
+                    <Select required name="teacher-qualification">
                       <SelectTrigger id="teacher-level">
                         <SelectValue placeholder="Select" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="bsc">B.Sc / B.Ed / B.A</SelectItem>
-                        <SelectItem value="pgd">PGD</SelectItem>
-                        <SelectItem value="msc">M.Sc / M.Ed / M.A</SelectItem>
-                        <SelectItem value="phd">Ph.D</SelectItem>
-                        <SelectItem value="nce">NCE</SelectItem>
+                        <SelectItem value="B.Sc / B.Ed / B.A">B.Sc / B.Ed / B.A</SelectItem>
+                        <SelectItem value="PGD">PGD</SelectItem>
+                        <SelectItem value="M.Sc / M.Ed / M.A">M.Sc / M.Ed / M.A</SelectItem>
+                        <SelectItem value="Ph.D">Ph.D</SelectItem>
+                        <SelectItem value="NCE">NCE</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -228,12 +238,13 @@ export default function Register() {
                   <label htmlFor="teacher-terms" className="text-gray-600">
                     I agree to submit genuine credentials for verification and to uphold
                     NaijaTeachers' quality standards. I accept the{" "}
-                    <a href="#" className="text-green-600 hover:underline">Terms of Service</a>.
+                    <Link to="/terms" target="_blank" className="text-green-600 hover:underline">Terms of Service</Link> and{" "}
+                    <Link to="/privacy" target="_blank" className="text-green-600 hover:underline">Privacy Policy</Link>.
                   </label>
                 </div>
 
-                <Button type="submit" className="w-full bg-green-600 hover:bg-green-700 font-semibold">
-                  Create Teacher Account
+                <Button type="submit" disabled={submitting} className="w-full bg-green-600 hover:bg-green-700 font-semibold">
+                  {submitting ? "Creating account…" : "Create Teacher Account"}
                 </Button>
               </form>
             </TabsContent>
