@@ -11,18 +11,23 @@ import UserProfileModal from "../components/UserProfileModal";
 import {
   GraduationCap, Search, BookOpen, Video, Clock, Star, User, LogOut,
   Calendar, TrendingUp, CheckCircle2, Plus, Eye, EyeOff, X, AlertCircle,
-  UserPlus, Key, Copy, Trash2,
+  UserPlus, Key, Copy, Trash2, Award,
 } from "lucide-react";
 import { useApi } from "../../hooks/useApi";
+import { api } from "../../lib/apiClient";
+import { usePlatformConfig } from "../../lib/platform";
+import LogoutButton from "../components/LogoutButton";
+import NotificationBell from "../components/NotificationBell";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 type Child = {
-  id: number;
+  id: string;
   name: string;
   grade: string;
   username: string;
-  password: string;
+  /** Only present right after the account is created or its password reset — never stored */
+  password?: string;
   activeCourses: number;
   upcomingSessions: number;
   progress: number;
@@ -32,6 +37,7 @@ type Child = {
 
 function AddChildModal({ onClose, onAdd }: { onClose: () => void; onAdd: (c: Child) => void }) {
   const [form, setForm] = useState({ name: "", grade: "", username: "", password: "" });
+  const [saving, setSaving] = useState(false);
   const [showPass, setShowPass] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -58,10 +64,18 @@ function AddChildModal({ onClose, onAdd }: { onClose: () => void; onAdd: (c: Chi
     return e;
   }
 
-  function handleSubmit() {
+  async function handleSubmit() {
     const e = validate();
     if (Object.keys(e).length) { setErrors(e); return; }
-    onAdd({ id: Date.now(), name: form.name, grade: form.grade, username: form.username, password: form.password, activeCourses: 0, upcomingSessions: 0, progress: 0 });
+    setSaving(true);
+    try {
+      onAdd(await api.post<Child>("/parent/children", form));
+    } catch (err: any) {
+      if (/username/i.test(err.message)) setErrors({ username: err.message });
+      else toast.error(err.message);
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -159,8 +173,8 @@ function AddChildModal({ onClose, onAdd }: { onClose: () => void; onAdd: (c: Chi
 
             <div className="flex gap-3 pt-1">
               <Button variant="outline" onClick={onClose} className="flex-1">Cancel</Button>
-              <Button onClick={handleSubmit} className="flex-1 bg-green-600 hover:bg-green-700">
-                <UserPlus className="h-4 w-4 mr-2" />Create Account
+              <Button onClick={handleSubmit} disabled={saving} className="flex-1 bg-green-600 hover:bg-green-700">
+                <UserPlus className="h-4 w-4 mr-2" />{saving ? "Creating…" : "Create Account"}
               </Button>
             </div>
           </div>
@@ -172,8 +186,21 @@ function AddChildModal({ onClose, onAdd }: { onClose: () => void; onAdd: (c: Chi
 
 // ── Child Card ────────────────────────────────────────────────────────────────
 
-function ChildCard({ child, onRemove }: { child: Child; onRemove: (id: number) => void }) {
-  const [showCreds, setShowCreds] = useState(false);
+function ChildCard({ child, onRemove }: { child: Child; onRemove: (id: string) => void }) {
+  const [showCreds, setShowCreds] = useState(!!child.password);
+  const [password, setPassword] = useState(child.password);
+
+  async function resetPassword() {
+    if (!confirm(`Generate a new password for ${child.name}? The old one will stop working.`)) return;
+    try {
+      const res = await api.post<{ password: string }>(`/parent/children/${child.id}/reset-password`);
+      setPassword(res.password);
+      setShowCreds(true);
+      toast.success("New password generated — share it with your child");
+    } catch (e: any) {
+      toast.error(e.message);
+    }
+  }
   const [copied, setCopied] = useState("");
 
   function copy(text: string, field: string) {
@@ -195,9 +222,7 @@ function ChildCard({ child, onRemove }: { child: Child; onRemove: (id: number) =
               <CardDescription>{child.grade}</CardDescription>
             </div>
           </div>
-          <Button size="sm" variant="outline" asChild>
-            <Link to="/student-dashboard">View Dashboard</Link>
-          </Button>
+          <span className="text-xs text-gray-400 font-mono">@{child.username}</span>
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -239,15 +264,21 @@ function ChildCard({ child, onRemove }: { child: Child; onRemove: (id: number) =
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-gray-500">Password</span>
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-gray-800">{child.password}</span>
-                  <button onClick={() => copy(child.password, "pass")} className="text-gray-400 hover:text-green-600">
-                    <Copy className="h-3.5 w-3.5" />
-                  </button>
-                  {copied === "pass" && <span className="text-xs text-green-600">Copied!</span>}
-                </div>
+                {password ? (
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-gray-800">{password}</span>
+                    <button onClick={() => copy(password, "pass")} className="text-gray-400 hover:text-green-600">
+                      <Copy className="h-3.5 w-3.5" />
+                    </button>
+                    {copied === "pass" && <span className="text-xs text-green-600">Copied!</span>}
+                  </div>
+                ) : (
+                  <button onClick={resetPassword} className="text-xs text-green-700 hover:underline">Reset password</button>
+                )}
               </div>
-              <p className="text-xs text-gray-400 mt-1">Your child uses these to log in at naijaTeachers.com/login</p>
+              <p className="text-xs text-gray-400 mt-1">
+                {password ? "Save this password now — for your child's safety it is not shown again." : "Passwords are stored securely and cannot be displayed. Reset it to create a new one."}
+              </p>
             </div>
           )}
         </div>
@@ -263,38 +294,116 @@ function ChildCard({ child, onRemove }: { child: Child; onRemove: (id: number) =
   );
 }
 
+// ── Dispute Modal ─────────────────────────────────────────────────────────────
+
+function DisputeModal({ session, onClose, onDone }: { session: any; onClose: () => void; onDone: () => void }) {
+  const [type, setType] = useState(session.status === "completed" ? "Session Quality" : "No-show");
+  const [reason, setReason] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  async function submit() {
+    if (reason.trim().length < 10) { toast.error("Please describe the problem (at least 10 characters)"); return; }
+    setSaving(true);
+    try {
+      await api.post(`/sessions/${session.id}/disputes`, { type, reason });
+      toast.success("Dispute raised. The payment is frozen until our team reviews it.");
+      onDone();
+    } catch (e: any) {
+      toast.error(e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog.Root open onOpenChange={onClose}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 bg-black/50 z-40 backdrop-blur-sm" />
+        <Dialog.Content aria-describedby={undefined} className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-full max-w-md bg-white rounded-2xl shadow-2xl p-6 space-y-4">
+          <div className="flex items-start justify-between">
+            <div>
+              <Dialog.Title className="text-lg font-bold">Report a problem</Dialog.Title>
+              <p className="text-sm text-gray-500">{session.subject} with {session.teacher} · {session.date}</p>
+            </div>
+            <button onClick={onClose} className="text-gray-400 hover:text-gray-700"><X className="h-5 w-5" /></button>
+          </div>
+          <select className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm bg-white" value={type} onChange={e => setType(e.target.value)}>
+            {["Session Quality", "No-show", "Refund Request", "Conduct", "Technical Issue"].map(t => <option key={t}>{t}</option>)}
+          </select>
+          <textarea rows={4} className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm resize-none" placeholder="What went wrong?" value={reason} onChange={e => setReason(e.target.value)} />
+          <div className="flex gap-3">
+            <Button variant="outline" className="flex-1" onClick={onClose}>Cancel</Button>
+            <Button className="flex-1 bg-red-600 hover:bg-red-700" disabled={saving} onClick={submit}>{saving ? "Submitting…" : "Raise Dispute"}</Button>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
 // ── Main ──────────────────────────────────────────────────────────────────────
 
 export default function ParentDashboard() {
   const [showAddChild, setShowAddChild] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
   
-  const { data: dashboardData, isLoading } = useApi<any>('/parent/dashboard');
+  const { data: dashboardData, isLoading, refetch } = useApi<any>('/parent/dashboard');
+  const config = usePlatformConfig();
+  const [disputeFor, setDisputeFor] = useState<any | null>(null);
 
-  const _children = dashboardData?.children || [];
-  const [children, setChildren] = useState<Child[]>(_children);
-
-  useEffect(() => {
-    if (_children.length > 0 && children.length === 0) setChildren(_children);
-  }, [_children]);
+  // Freshly created children keep their one-time password in local state until the page is left
+  const [created, setCreated] = useState<Record<string, string>>({});
+  const children: Child[] = (dashboardData?.children || []).map((c: Child) => ({ ...c, password: created[c.id] }));
 
   const upcomingSessions = dashboardData?.upcomingSessions || [];
+  const pastSessions = dashboardData?.pastSessions || [];
   const enrolledCourses = dashboardData?.enrolledCourses || [];
   const recentTransactions = dashboardData?.recentTransactions || [];
 
   function handleAddChild(c: Child) {
-    setChildren(prev => [...prev, c]);
+    setCreated(prev => ({ ...prev, [c.id]: c.password! }));
     setShowAddChild(false);
     toast.success(`${c.name}'s student account has been created`);
+    refetch();
   }
 
-  function handleRemoveChild(id: number) {
+  async function handleRemoveChild(id: string) {
     const child = children.find(c => c.id === id);
-    setChildren(prev => prev.filter(c => c.id !== id));
-    toast.success(`${child?.name}'s account has been removed`);
+    if (!confirm(`Remove ${child?.name}'s student account? This cannot be undone.`)) return;
+    try {
+      await api.delete(`/parent/children/${id}`);
+      toast.success(`${child?.name}'s account has been removed`);
+      refetch();
+    } catch (e: any) {
+      toast.error(e.message);
+    }
   }
 
-  const parentName = dashboardData?.parentInfo?.name || "Mrs. Adaobi Okafor";
+  async function refundCourse(c: any) {
+    if (!confirm(`Refund "${c.title}" for ${c.child}? ${c.child} will lose access to the course and the payment goes back to your card or bank.`)) return;
+    try {
+      const res = await api.post<{ amount: number }>(`/parent/enrollments/${c.enrollmentId}/refund`);
+      toast.success(`₦${res.amount.toLocaleString()} refund requested from Paystack. You'll get a notification when it reaches your card or account.`);
+      refetch();
+    } catch (e: any) {
+      toast.error(e.message);
+    }
+  }
+
+  async function cancelSession(s: any) {
+    if (!confirm(`Cancel the ${s.subject} session with ${s.teacher} on ${s.date}? Your ₦${s.amount.toLocaleString()} will be refunded.`)) return;
+    try {
+      await api.post(`/sessions/${s.id}/cancel`, { reason: "Cancelled by parent" });
+      toast.success("Session cancelled and payment refunded");
+      refetch();
+    } catch (e: any) {
+      toast.error(e.message);
+    }
+  }
+
+  if (isLoading && !dashboardData) return <div className="min-h-screen flex items-center justify-center text-gray-500">Loading your dashboard…</div>;
+
+  const parentName = dashboardData?.parentInfo?.name || "";
   const parentFirstName = parentName.split(' ')[0];
 
   return (
@@ -319,9 +428,8 @@ export default function ParentDashboard() {
                   <p className="text-[11px] text-purple-600 font-medium">My Profile</p>
                 </div>
               </button>
-              <Button variant="outline" size="sm" asChild>
-                <Link to="/login"><LogOut className="h-4 w-4 mr-1.5" />Logout</Link>
-              </Button>
+              <NotificationBell />
+              <LogoutButton />
             </div>
           </div>
         </div>
@@ -335,8 +443,8 @@ export default function ParentDashboard() {
 
         {/* Quick Actions */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-          <Card className="bg-gradient-to-br from-green-600 to-green-700 text-white cursor-pointer hover:shadow-lg transition-shadow" asChild>
-            <Link to="/find-teachers">
+          <Card className="bg-gradient-to-br from-green-600 to-green-700 text-white hover:shadow-lg transition-shadow">
+            <Link to="/find-teachers" className="block">
               <CardContent className="pt-6">
                 <Search className="h-8 w-8 mb-3" />
                 <p className="font-semibold mb-0.5">Find Teachers</p>
@@ -344,8 +452,8 @@ export default function ParentDashboard() {
               </CardContent>
             </Link>
           </Card>
-          <Card className="bg-gradient-to-br from-blue-600 to-blue-700 text-white cursor-pointer hover:shadow-lg transition-shadow" asChild>
-            <Link to="/courses">
+          <Card className="bg-gradient-to-br from-blue-600 to-blue-700 text-white hover:shadow-lg transition-shadow">
+            <Link to="/courses" className="block">
               <CardContent className="pt-6">
                 <BookOpen className="h-8 w-8 mb-3" />
                 <p className="font-semibold mb-0.5">Browse Courses</p>
@@ -353,15 +461,15 @@ export default function ParentDashboard() {
               </CardContent>
             </Link>
           </Card>
-          <Card className="cursor-pointer hover:shadow-lg transition-shadow">
+          <Card>
             <CardContent className="pt-6">
               <div className="flex items-center justify-between">
-                <div><p className="text-xs text-gray-500 mb-0.5">Active Courses</p><p className="text-2xl font-bold">{enrolledCourses.length}</p></div>
+                <div><p className="text-xs text-gray-500 mb-0.5">Active Courses</p><p className="text-2xl font-bold">{enrolledCourses.filter((c: any) => c.progress < 100).length}</p></div>
                 <BookOpen className="h-8 w-8 text-blue-600" />
               </div>
             </CardContent>
           </Card>
-          <Card className="cursor-pointer hover:shadow-lg transition-shadow">
+          <Card>
             <CardContent className="pt-6">
               <div className="flex items-center justify-between">
                 <div><p className="text-xs text-gray-500 mb-0.5">Sessions Booked</p><p className="text-2xl font-bold">{upcomingSessions.length}</p></div>
@@ -411,6 +519,7 @@ export default function ParentDashboard() {
         <Tabs defaultValue="sessions" className="space-y-6">
           <TabsList>
             <TabsTrigger value="sessions">Upcoming Sessions</TabsTrigger>
+            <TabsTrigger value="past">Past Sessions</TabsTrigger>
             <TabsTrigger value="courses">Enrolled Courses</TabsTrigger>
             <TabsTrigger value="payments">Payment History</TabsTrigger>
           </TabsList>
@@ -431,7 +540,7 @@ export default function ParentDashboard() {
               <CardContent>
                 {upcomingSessions.length > 0 ? (
                   <div className="space-y-4">
-                    {upcomingSessions.map(s => (
+                    {upcomingSessions.map((s: any) => (
                       <div key={s.id} className="border rounded-lg p-5">
                         <div className="flex items-start justify-between mb-4">
                           <div>
@@ -452,10 +561,13 @@ export default function ParentDashboard() {
                         </div>
                         <div className="flex gap-2 flex-wrap">
                           <Button className="bg-green-600 hover:bg-green-700" size="sm" asChild>
-                            <Link to={`/session/${s.id}?role=parent`}><Video className="h-4 w-4 mr-2" />Join & Supervise</Link>
+                            <Link to={`/session/${s.id}`}><Video className="h-4 w-4 mr-2" />Join & Supervise</Link>
                           </Button>
-                          <Button variant="outline" size="sm">Reschedule</Button>
-                          <Button variant="outline" size="sm" className="text-red-600">Cancel</Button>
+                          {s.started ? (
+                            <Button variant="outline" size="sm" className="text-red-600" onClick={() => setDisputeFor(s)}>Report a Problem</Button>
+                          ) : (
+                            <Button variant="outline" size="sm" className="text-red-600" onClick={() => cancelSession(s)}>Cancel & Refund</Button>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -467,6 +579,41 @@ export default function ParentDashboard() {
                     <Button className="bg-green-600 hover:bg-green-700" asChild><Link to="/find-teachers">Find a Teacher</Link></Button>
                   </div>
                 )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="past">
+            <Card>
+              <CardHeader>
+                <CardTitle>Past Sessions</CardTitle>
+                <CardDescription>{`Payments stay in escrow for ${config?.escrowHoldHours ?? 24} hours after a session. Raise a dispute within that window if something went wrong.`}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {pastSessions.length === 0 && <p className="text-sm text-gray-500 text-center py-8">No past sessions yet.</p>}
+                {pastSessions.map((s: any) => (
+                  <div key={s.id} className="border rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2 mb-1">
+                        <Badge variant="outline" className="bg-green-50 text-green-700">{s.child}</Badge>
+                        <Badge variant="outline">{s.subject}</Badge>
+                        <Badge variant="outline" className={s.status === "cancelled" ? "text-gray-500" : s.status === "disputed" ? "text-red-600 border-red-200" : "text-green-700 border-green-200"}>{s.status}</Badge>
+                      </div>
+                      <p className="font-semibold text-sm">{s.teacher}</p>
+                      <p className="text-xs text-gray-500">{s.date}, {s.time} · {s.duration} · ₦{s.amount.toLocaleString()}</p>
+                    </div>
+                    <div className="flex gap-2">
+                      {s.status === "completed" && !s.escrowReleased && !s.disputed && (
+                        <Button size="sm" variant="outline" className="text-red-600" onClick={() => setDisputeFor(s)}>Raise Dispute</Button>
+                      )}
+                      {s.status === "completed" && !s.reviewed && (
+                        <Button size="sm" className="bg-green-600 hover:bg-green-700" asChild>
+                          <Link to={`/teacher/${s.teacherId}?review=1`}>Write Review</Link>
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))}
               </CardContent>
             </Card>
           </TabsContent>
@@ -486,8 +633,9 @@ export default function ParentDashboard() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
-                  {enrolledCourses.map(c => (
-                    <div key={c.id} className="border rounded-lg p-5">
+                  {enrolledCourses.length === 0 && <p className="text-sm text-gray-500 text-center py-8">No courses yet. Browse the marketplace to enrol your child.</p>}
+                  {enrolledCourses.map((c: any) => (
+                    <div key={c.enrollmentId} className="border rounded-lg p-5">
                       <div className="flex items-start justify-between mb-3">
                         <div className="flex-1">
                           <Badge variant="outline" className="mb-2 text-xs">{c.child}</Badge>
@@ -495,11 +643,24 @@ export default function ParentDashboard() {
                           <p className="text-sm text-gray-500">{c.teacher}</p>
                           <p className="text-sm text-gray-600 mt-1">{c.completed} / {c.lessons} lessons · {c.progress}% complete</p>
                         </div>
-                        <Button variant="outline" size="sm" asChild>
-                          <Link to={`/learn/${c.id}`}>Continue</Link>
-                        </Button>
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          {c.certificateId && (
+                            <Button size="sm" className="bg-amber-500 hover:bg-amber-600 text-white" asChild>
+                              <Link to={`/certificate/${c.certificateId}`}><Award className="h-4 w-4 mr-1" />Certificate</Link>
+                            </Button>
+                          )}
+                          <Button variant="outline" size="sm" asChild>
+                            <Link to={`/learn/${c.id}`}>Continue</Link>
+                          </Button>
+                        </div>
                       </div>
                       <Progress value={c.progress} className="h-2" />
+                      {c.refund?.eligible && (
+                        <div className="flex items-center justify-between gap-2 mt-3 text-xs text-gray-500">
+                          <span>Refundable until {c.refund.until} while under {config?.courseRefundMaxProgress ?? dashboardData?.refundPolicy?.maxProgress}% complete</span>
+                          <button onClick={() => refundCourse(c)} className="text-xs text-red-600 hover:underline font-medium flex-shrink-0">Request refund</button>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -520,7 +681,8 @@ export default function ParentDashboard() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-3">
-                  {recentTransactions.map(t => (
+                  {recentTransactions.length === 0 && <p className="text-sm text-gray-500 text-center py-8">No payments yet.</p>}
+                  {recentTransactions.map((t: any) => (
                     <div key={t.id} className="flex items-center justify-between p-4 border rounded-lg">
                       <div className="flex items-center gap-3">
                         <div className={`h-10 w-10 rounded-full flex items-center justify-center ${t.type === "Session" ? "bg-green-100" : "bg-blue-100"}`}>
@@ -533,8 +695,8 @@ export default function ParentDashboard() {
                       </div>
                       <div className="text-right">
                         <p className="font-bold">₦{t.amount.toLocaleString()}</p>
-                        <div className="flex items-center gap-1 text-green-600 text-xs">
-                          <CheckCircle2 className="h-3 w-3" />Paid
+                        <div className={`flex items-center gap-1 text-xs ${t.status === "refunded" ? "text-orange-600" : "text-green-600"}`}>
+                          <CheckCircle2 className="h-3 w-3" />{t.status === "refunded" ? "Refunded" : "Paid"}
                         </div>
                       </div>
                     </div>
@@ -547,6 +709,7 @@ export default function ParentDashboard() {
       </div>
 
       {showAddChild && <AddChildModal onClose={() => setShowAddChild(false)} onAdd={handleAddChild} />}
+      {disputeFor && <DisputeModal session={disputeFor} onClose={() => setDisputeFor(null)} onDone={() => { setDisputeFor(null); refetch(); }} />}
       <UserProfileModal
         isOpen={showProfileModal}
         onClose={() => setShowProfileModal(false)}

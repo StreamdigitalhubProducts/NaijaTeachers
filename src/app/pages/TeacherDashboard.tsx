@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
@@ -11,9 +11,13 @@ import UserProfileModal from "../components/UserProfileModal";
 import {
   GraduationCap, Wallet, Video, BookOpen, Calendar, TrendingUp,
   DollarSign, Clock, Star, CheckCircle, PlusCircle, LogOut, X,
-  Save, ThumbsUp, Upload, ShieldCheck, FileCheck, FileText, User
+  Save, Upload, ShieldCheck, FileCheck, FileText, User
 } from "lucide-react";
 import { useApi } from "../../hooks/useApi";
+import { api, openProtectedFile } from "../../lib/apiClient";
+import { usePlatformConfig } from "../../lib/platform";
+import LogoutButton from "../components/LogoutButton";
+import NotificationBell from "../components/NotificationBell";
 
 // ── Data ─────────────────────────────────────────────────────────────────────
 
@@ -22,18 +26,29 @@ const TIME_SLOTS = [
   "8:00 AM", "9:00 AM", "10:00 AM", "11:00 AM", "12:00 PM",
   "2:00 PM", "3:00 PM", "4:00 PM", "5:00 PM", "6:00 PM",
 ];
+const SLOT_MINUTES = [480, 540, 600, 660, 720, 840, 900, 960, 1020, 1080];
+// API uses 0 = Sunday … 6 = Saturday
+const DAY_INDEX: Record<string, number> = { Sunday: 0, Monday: 1, Tuesday: 2, Wednesday: 3, Thursday: 4, Friday: 5, Saturday: 6 };
+
+type Slot = { dayOfWeek: number; startMinute: number };
+
+function slotsToState(slots: Slot[]) {
+  const out: Record<string, string[]> = {};
+  for (const sl of slots) {
+    const day = DAYS.find(d => DAY_INDEX[d] === sl.dayOfWeek);
+    const i = SLOT_MINUTES.indexOf(sl.startMinute);
+    if (day && i >= 0) (out[day] ??= []).push(TIME_SLOTS[i]);
+  }
+  return out;
+}
 
 // Removed static REVIEWS
 
 // ── Availability Modal ────────────────────────────────────────────────────────
 
-function AvailabilityModal({ onClose }: { onClose: () => void }) {
-  const [slots, setSlots] = useState<Record<string, string[]>>({
-    Monday: ["9:00 AM", "10:00 AM"],
-    Wednesday: ["2:00 PM", "3:00 PM", "4:00 PM"],
-    Friday: ["9:00 AM", "10:00 AM", "11:00 AM"],
-    Saturday: ["10:00 AM", "11:00 AM", "12:00 PM"],
-  });
+function AvailabilityModal({ initial, onClose, onSaved }: { initial: Slot[]; onClose: () => void; onSaved: () => void }) {
+  const [slots, setSlots] = useState<Record<string, string[]>>(() => slotsToState(initial));
+  const [saving, setSaving] = useState(false);
 
   function toggle(day: string, time: string) {
     setSlots(prev => {
@@ -43,10 +58,19 @@ function AvailabilityModal({ onClose }: { onClose: () => void }) {
     });
   }
 
-  function handleSave() {
-    const total = Object.values(slots).flat().length;
-    toast.success(`Availability saved — ${total} time slots across ${Object.keys(slots).filter(d => (slots[d] ?? []).length > 0).length} days`);
-    onClose();
+  async function handleSave() {
+    const payload = Object.entries(slots).flatMap(([day, times]) => times.map(t => ({ dayOfWeek: DAY_INDEX[day], startMinute: SLOT_MINUTES[TIME_SLOTS.indexOf(t)] })));
+    setSaving(true);
+    try {
+      await api.put("/teachers/me/availability", { slots: payload });
+      toast.success(`Availability saved — ${payload.length} time slots across ${Object.keys(slots).filter(d => (slots[d] ?? []).length > 0).length} days`);
+      onSaved();
+      onClose();
+    } catch (e: any) {
+      toast.error(e.message);
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -102,8 +126,8 @@ function AvailabilityModal({ onClose }: { onClose: () => void }) {
             </p>
             <div className="flex gap-3">
               <Button variant="outline" onClick={onClose}>Cancel</Button>
-              <Button onClick={handleSave} className="bg-green-600 hover:bg-green-700">
-                <Save className="h-4 w-4 mr-2" />Save Availability
+              <Button onClick={handleSave} disabled={saving} className="bg-green-600 hover:bg-green-700">
+                <Save className="h-4 w-4 mr-2" />{saving ? "Saving…" : "Save Availability"}
               </Button>
             </div>
           </div>
@@ -132,13 +156,37 @@ export default function TeacherDashboard() {
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [profileTab, setProfileTab] = useState<"info" | "documents" | "security">("info");
 
-  const { data: dashboardData, isLoading } = useApi<any>('/teacher/dashboard');
+  const navigate = useNavigate();
+  const { data: dashboardData, isLoading, error, refetch } = useApi<any>('/teacher/dashboard');
   
+  const info = dashboardData?.teacherInfo;
+  const verified = !!info?.verified;
   const walletBalance = dashboardData?.walletBalance || { available: 0, pending: 0, totalEarned: 0 };
   const upcomingSessions = dashboardData?.upcomingSessions || [];
+  const recentSessions = dashboardData?.recentSessions || [];
   const courses = dashboardData?.courses || [];
   const recentTransactions = dashboardData?.recentTransactions || [];
   const reviews = dashboardData?.reviews || [];
+  const availability = dashboardData?.availability || [];
+  const documents = dashboardData?.documents || [];
+  const stats = dashboardData?.stats || { sessionsThisMonth: 0, publishedCourses: 0, totalEnrollments: 0 };
+  const earnings = dashboardData?.earnings || { sessionIncome: 0, courseRevenue: 0 };
+  const config = usePlatformConfig();
+  const holdHours = config?.escrowHoldHours ?? 24;
+  const earningsTotal = earnings.sessionIncome + earnings.courseRevenue;
+
+  async function completeSession(id: string) {
+    try {
+      await api.post(`/sessions/${id}/complete`);
+      toast.success(`Session marked complete. Payment releases from escrow after ${holdHours} hours if no dispute is raised.`);
+      refetch();
+    } catch (e: any) {
+      toast.error(e.message);
+    }
+  }
+
+  if (isLoading && !dashboardData) return <div className="min-h-screen flex items-center justify-center text-gray-500">Loading your dashboard…</div>;
+  if (error && !dashboardData) return <div className="min-h-screen flex items-center justify-center text-red-600">{error.message}</div>;
 
   const avgRating = reviews.length > 0 ? (reviews.reduce((a: any, r: any) => a + r.rating, 0) / reviews.length).toFixed(1) : "0.0";
   const ratingCounts = [5,4,3,2,1].map(n => ({
@@ -157,9 +205,15 @@ export default function TeacherDashboard() {
                 <GraduationCap className="h-6 w-6 text-green-600" />
                 <span className="font-bold text-lg">NaijaTeachers</span>
               </Link>
-              <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200 hidden sm:flex">
-                <CheckCircle className="h-3 w-3 mr-1" />Verified Teacher
-              </Badge>
+              {verified ? (
+                <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200 hidden sm:flex">
+                  <CheckCircle className="h-3 w-3 mr-1" />Verified Teacher
+                </Badge>
+              ) : (
+                <Badge variant="outline" className="bg-yellow-50 text-yellow-700 border-yellow-200 hidden sm:flex">
+                  <Clock className="h-3 w-3 mr-1" />{info?.verification === "rejected" ? "Verification Rejected" : "Verification Pending"}
+                </Badge>
+              )}
             </div>
             <div className="flex items-center gap-3">
               <button
@@ -167,16 +221,15 @@ export default function TeacherDashboard() {
                 className="flex items-center gap-2.5 text-left hover:bg-gray-100 p-1.5 px-2.5 rounded-lg transition-colors border border-gray-200"
               >
                 <div className="w-8 h-8 rounded-full bg-green-100 text-green-700 font-bold text-xs flex items-center justify-center">
-                  AO
+                  {info?.initials}
                 </div>
                 <div className="hidden sm:block">
-                  <p className="text-sm font-semibold text-gray-800 leading-tight">Mr. Ade Olawale</p>
+                  <p className="text-sm font-semibold text-gray-800 leading-tight">{info?.name}</p>
                   <p className="text-[11px] text-green-600 font-medium">Profile & Documents</p>
                 </div>
               </button>
-              <Button variant="outline" size="sm" asChild>
-                <Link to="/login"><LogOut className="h-4 w-4 mr-1" />Logout</Link>
-              </Button>
+              <NotificationBell />
+              <LogoutButton />
             </div>
           </div>
         </div>
@@ -184,7 +237,7 @@ export default function TeacherDashboard() {
 
       <div className="container mx-auto px-4 py-8">
         <div className="mb-8">
-          <h1 className="text-3xl font-bold mb-1">Welcome back, Mr. Olawale!</h1>
+          <h1 className="text-3xl font-bold mb-1">Welcome back, {info?.firstName}!</h1>
           <p className="text-gray-500">Here's what's happening with your teaching activities</p>
         </div>
 
@@ -218,10 +271,10 @@ export default function TeacherDashboard() {
         {/* Stats */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
           {[
-            { label: "Sessions this month", value: "12", icon: <Video className="h-7 w-7 text-green-600" /> },
-            { label: "Published Courses", value: "2", icon: <BookOpen className="h-7 w-7 text-blue-600" /> },
-            { label: "Total Enrollments", value: "430", icon: <TrendingUp className="h-7 w-7 text-purple-600" /> },
-            { label: "Avg. Rating", value: `${avgRating} ★`, icon: <Star className="h-7 w-7 text-yellow-400" /> },
+            { label: "Sessions this month", value: stats.sessionsThisMonth, icon: <Video className="h-7 w-7 text-green-600" /> },
+            { label: "Published Courses", value: stats.publishedCourses, icon: <BookOpen className="h-7 w-7 text-blue-600" /> },
+            { label: "Total Enrollments", value: stats.totalEnrollments, icon: <TrendingUp className="h-7 w-7 text-purple-600" /> },
+            { label: "Avg. Rating", value: Number(avgRating) > 0 ? `${avgRating} ★` : "—", icon: <Star className="h-7 w-7 text-yellow-400" /> },
           ].map(s => (
             <Card key={s.label}>
               <CardContent className="pt-5">
@@ -242,7 +295,7 @@ export default function TeacherDashboard() {
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="verification" className="relative">
               Verification & Documents
-              <span className="ml-1.5 w-2 h-2 rounded-full bg-green-500 inline-block"></span>
+              <span className={`ml-1.5 w-2 h-2 rounded-full inline-block ${verified ? "bg-green-500" : "bg-red-500"}`}></span>
             </TabsTrigger>
             <TabsTrigger value="sessions">Live Sessions</TabsTrigger>
             <TabsTrigger value="courses">My Courses</TabsTrigger>
@@ -253,7 +306,7 @@ export default function TeacherDashboard() {
           {/* ── OVERVIEW ── */}
           <TabsContent value="overview" className="space-y-6">
             {/* Teacher Verification Status Card */}
-            <Card className="border-green-200 bg-gradient-to-r from-green-50 via-emerald-50 to-teal-50 shadow-sm">
+            <Card className={`shadow-sm ${verified ? "border-green-200 bg-gradient-to-r from-green-50 via-emerald-50 to-teal-50" : "border-yellow-300 bg-yellow-50"}`}>
               <CardContent className="p-5">
                 <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                   <div className="flex items-start gap-3.5">
@@ -263,10 +316,14 @@ export default function TeacherDashboard() {
                     <div>
                       <div className="flex items-center gap-2">
                         <h3 className="font-bold text-gray-900 text-base">Teacher Verification & Documents</h3>
-                        <Badge className="bg-green-600 text-white text-xs">Verified Educator ✅</Badge>
+                        {verified
+                          ? <Badge className="bg-green-600 text-white text-xs">Verified Educator ✅</Badge>
+                          : <Badge className="bg-yellow-500 text-white text-xs">{documents.every((d: any) => d.uploaded) ? "Awaiting admin review" : "Action required"}</Badge>}
                       </div>
                       <p className="text-xs text-gray-600 mt-1 max-w-xl">
-                        Your National ID/NIN, TRCN Teaching License, Degree Certificate, and CV are on file. Keep your credentials updated to maintain top ranking in tutor searches.
+                        {verified
+                          ? "Your National ID/NIN, TRCN Teaching License, Degree Certificate, and CV are on file. You appear in teacher search and can take bookings and publish courses."
+                          : `Upload all four documents (${documents.filter((d: any) => d.uploaded).length}/4 done). You will appear in search, accept bookings and publish courses once an admin verifies you.`}
                       </p>
                     </div>
                   </div>
@@ -301,16 +358,22 @@ export default function TeacherDashboard() {
                   </div>
                 </CardHeader>
                 <CardContent className="space-y-3">
-                  {upcomingSessions.map(s => (
+                  {upcomingSessions.length === 0 && <p className="text-sm text-gray-500 py-4 text-center">No upcoming sessions yet.{availability.length === 0 && " Set your availability so parents can book you."}</p>}
+                  {upcomingSessions.map((s: any) => (
                     <div key={s.id} className="flex items-center justify-between p-4 border rounded-lg">
                       <div>
                         <p className="font-semibold">{s.student}</p>
                         <p className="text-sm text-gray-600">{s.subject}</p>
                         <p className="text-xs text-gray-500 mt-0.5">{s.time} · {s.duration}</p>
                       </div>
-                      <Button size="sm" className="bg-green-600 hover:bg-green-700" asChild>
-                        <Link to={`/session/${s.id}?role=teacher`}>Join</Link>
-                      </Button>
+                      <div className="flex gap-2">
+                        {new Date(s.startsAt).getTime() <= Date.now() && (
+                          <Button size="sm" variant="outline" onClick={() => completeSession(s.id)}>Complete</Button>
+                        )}
+                        <Button size="sm" className="bg-green-600 hover:bg-green-700" asChild>
+                          <Link to={`/session/${s.id}`}>Join</Link>
+                        </Button>
+                      </div>
                     </div>
                   ))}
                 </CardContent>
@@ -341,7 +404,8 @@ export default function TeacherDashboard() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-3">
-                  {recentTransactions.map(t => (
+                  {recentTransactions.length === 0 && <p className="text-sm text-gray-500">No transactions yet.</p>}
+                  {recentTransactions.map((t: any) => (
                     <div key={t.id} className="flex items-center justify-between p-3 border rounded-lg">
                       <div className="flex items-center gap-3">
                         <div className={`h-9 w-9 rounded-full flex items-center justify-center ${t.amount > 0 ? "bg-green-100" : "bg-blue-100"}`}>
@@ -353,7 +417,7 @@ export default function TeacherDashboard() {
                         </div>
                       </div>
                       <p className={`font-semibold text-sm ${t.amount > 0 ? "text-green-600" : "text-blue-600"}`}>
-                        {t.amount > 0 ? "+" : ""}₦{Math.abs(t.amount).toLocaleString()}
+                        {t.amount > 0 ? "+" : "−"}₦{Math.abs(t.amount).toLocaleString()}
                       </p>
                     </div>
                   ))}
@@ -379,16 +443,12 @@ export default function TeacherDashboard() {
                 </CardHeader>
                 <CardContent>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-                    {[
-                      { day: "Monday", slots: ["9:00 AM", "10:00 AM"] },
-                      { day: "Wednesday", slots: ["2:00 PM", "3:00 PM", "4:00 PM"] },
-                      { day: "Friday", slots: ["9:00 AM", "10:00 AM", "11:00 AM"] },
-                      { day: "Saturday", slots: ["10:00 AM", "11:00 AM", "12:00 PM"] },
-                    ].map(d => (
+                    {availability.length === 0 && <p className="text-sm text-gray-500 col-span-full">You have not set any availability yet.</p>}
+                    {availability.map((d: any) => (
                       <div key={d.day} className="bg-green-50 border border-green-200 rounded-lg p-3">
                         <p className="font-semibold text-green-700 text-sm mb-2">{d.day}</p>
                         <div className="space-y-1">
-                          {d.slots.map(t => (
+                          {d.slots.map((t: string) => (
                             <p key={t} className="text-xs text-green-600 bg-white rounded px-2 py-0.5 border border-green-200">{t}</p>
                           ))}
                         </div>
@@ -404,16 +464,43 @@ export default function TeacherDashboard() {
               <Card>
                 <CardHeader><CardTitle>Upcoming Sessions</CardTitle></CardHeader>
                 <CardContent className="space-y-3">
-                  {upcomingSessions.map(s => (
+                  {upcomingSessions.length === 0 && <p className="text-sm text-gray-500 py-4 text-center">No upcoming sessions.</p>}
+                  {upcomingSessions.map((s: any) => (
                     <div key={s.id} className="flex items-center justify-between p-4 border rounded-lg">
                       <div>
                         <p className="font-semibold">{s.student}</p>
                         <p className="text-sm text-gray-600">{s.subject} · {s.time}</p>
-                        <p className="text-xs text-gray-500">{s.duration}</p>
+                        <p className="text-xs text-gray-500">{s.duration}{s.notes ? ` · “${s.notes}”` : ""}</p>
                       </div>
-                      <Button size="sm" className="bg-green-600 hover:bg-green-700" asChild>
-                        <Link to={`/session/${s.id}?role=teacher`}>Join</Link>
-                      </Button>
+                      <div className="flex gap-2">
+                        {new Date(s.startsAt).getTime() <= Date.now() && (
+                          <Button size="sm" variant="outline" onClick={() => completeSession(s.id)}>Mark Complete</Button>
+                        )}
+                        <Button size="sm" className="bg-green-600 hover:bg-green-700" asChild>
+                          <Link to={`/session/${s.id}`}>Join</Link>
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Recently Completed</CardTitle>
+                  <CardDescription>{`Payments are held in escrow for ${holdHours} hours after completion, then released to your wallet`}</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {recentSessions.length === 0 && <p className="text-sm text-gray-500">No completed sessions yet.</p>}
+                  {recentSessions.map((s: any) => (
+                    <div key={s.id} className="flex items-center justify-between p-3 border rounded-lg">
+                      <div>
+                        <p className="font-medium text-sm">{s.student} · {s.subject}</p>
+                        <p className="text-xs text-gray-500">{s.time}</p>
+                      </div>
+                      <Badge variant="outline" className={s.disputed ? "text-red-600 border-red-200" : s.escrowReleased ? "text-green-700 border-green-200" : "text-yellow-700 border-yellow-200"}>
+                        {s.disputed ? "Disputed" : s.escrowReleased ? "Paid out" : "In escrow"}
+                      </Badge>
                     </div>
                   ))}
                 </CardContent>
@@ -434,7 +521,8 @@ export default function TeacherDashboard() {
             </div>
 
             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {courses.map(c => (
+              {courses.length === 0 && <p className="text-sm text-gray-500">You have not created any courses yet.</p>}
+              {courses.map((c: any) => (
                 <Card key={c.id} className="border border-gray-200">
                   <CardHeader>
                     <div className="flex items-start justify-between gap-2">
@@ -443,9 +531,9 @@ export default function TeacherDashboard() {
                     <div className="flex items-center gap-2 mt-1">
                       <Badge
                         variant={c.status === "Published" ? "default" : "secondary"}
-                        className={c.status === "Published" ? "bg-blue-600 text-xs" : "text-xs"}
+                        className={c.status === "Published" ? "bg-blue-600 text-xs" : c.status === "Needs Revision" ? "bg-red-100 text-red-700 text-xs" : c.status === "In Review" ? "bg-yellow-100 text-yellow-800 text-xs" : "text-xs"}
                       >
-                        {c.status === "Published" ? "Published" : "Draft"}
+                        {c.status}
                       </Badge>
                       <span className="text-xs text-gray-500">Self-paced</span>
                     </div>
@@ -459,12 +547,15 @@ export default function TeacherDashboard() {
                         </div>
                         <div className="flex items-center gap-1 text-sm">
                           <Stars n={Math.round(c.rating)} />
-                          <span className="font-medium text-gray-700">{c.rating}</span>
+                          <span className="font-medium text-gray-700">{c.rating || "No ratings yet"}</span>
                         </div>
                       </>
                     )}
-                    <Button variant="outline" className="w-full" size="sm">
-                      {c.status === "Published" ? "View Analytics" : "Continue Editing"}
+                    {c.revisionNote && c.status === "Needs Revision" && (
+                      <p className="text-xs text-red-700 bg-red-50 border border-red-100 rounded p-2">Admin note: {c.revisionNote}</p>
+                    )}
+                    <Button variant="outline" className="w-full" size="sm" onClick={() => navigate(c.status === "Published" ? `/course/${c.id}` : `/create-course?id=${c.id}`)}>
+                      {c.status === "Published" ? "View Live Course" : c.status === "In Review" ? "View Submission" : "Continue Editing"}
                     </Button>
                   </CardContent>
                 </Card>
@@ -477,24 +568,25 @@ export default function TeacherDashboard() {
             <Card>
               <CardHeader>
                 <CardTitle>Earnings Overview</CardTitle>
-                <CardDescription>Income from tutoring sessions (80%) and course sales (70%)</CardDescription>
+                <CardDescription>{config ? `Your share: ${config.sessionSharePercent}% of tutoring sessions and ${config.courseSharePercent}% of course sales` : "Income from tutoring sessions and course sales"}</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="grid md:grid-cols-2 gap-6">
                   <div className="space-y-4">
                     <div>
-                      <div className="flex justify-between text-sm mb-1.5"><span className="text-gray-600">Session Income (80%)</span><span className="font-semibold">₦48,000</span></div>
-                      <Progress value={65} className="h-2" />
+                      <div className="flex justify-between text-sm mb-1.5"><span className="text-gray-600">Session Income{config ? ` (${config.sessionSharePercent}%)` : ""}</span><span className="font-semibold">₦{earnings.sessionIncome.toLocaleString()}</span></div>
+                      <Progress value={earningsTotal ? (earnings.sessionIncome / earningsTotal) * 100 : 0} className="h-2" />
                     </div>
                     <div>
-                      <div className="flex justify-between text-sm mb-1.5"><span className="text-gray-600">Course Revenue (70%)</span><span className="font-semibold">₦23,200</span></div>
-                      <Progress value={35} className="h-2" />
+                      <div className="flex justify-between text-sm mb-1.5"><span className="text-gray-600">Course Revenue{config ? ` (${config.courseSharePercent}%)` : ""}</span><span className="font-semibold">₦{earnings.courseRevenue.toLocaleString()}</span></div>
+                      <Progress value={earningsTotal ? (earnings.courseRevenue / earningsTotal) * 100 : 0} className="h-2" />
                     </div>
                   </div>
                   <Card className="bg-gray-50 border">
                     <CardContent className="pt-5 space-y-3">
-                      <div className="flex justify-between text-sm"><span className="text-gray-600">Next Withdrawal</span><Badge variant="outline">Thursday 10:00 AM</Badge></div>
-                      <div className="flex justify-between text-sm"><span className="text-gray-600">Minimum Amount</span><span className="font-semibold">₦2,000</span></div>
+                      <div className="flex justify-between text-sm"><span className="text-gray-600">Available to withdraw</span><span className="font-semibold">₦{walletBalance.available.toLocaleString()}</span></div>
+                      <div className="flex justify-between text-sm"><span className="text-gray-600">Minimum withdrawal</span><span className="font-semibold">₦{(config?.minWithdrawal ?? 2000).toLocaleString()}</span></div>
+                      <p className="text-xs text-gray-500">Each request is reviewed by our team and sent to your bank by Paystack Transfer.</p>
                       <Button className="w-full bg-green-600 hover:bg-green-700" asChild>
                         <Link to="/withdrawals">Request Withdrawal</Link>
                       </Button>
@@ -536,7 +628,7 @@ export default function TeacherDashboard() {
                     <div key={r.id} className="border-b border-gray-100 pb-5 last:border-0 last:pb-0">
                       <div className="flex items-start gap-3">
                         <div className="w-9 h-9 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
-                          {r.student.split(" ").map(n => n[0]).join("").slice(0, 2)}
+                          {r.student.split(" ").map((n: string) => n[0]).join("").slice(0, 2)}
                         </div>
                         <div className="flex-1">
                           <div className="flex flex-wrap items-center gap-2 mb-0.5">
@@ -549,9 +641,6 @@ export default function TeacherDashboard() {
                             <Video className="h-3 w-3" />Session: {r.session}
                           </p>
                           <p className="text-sm text-gray-700 leading-relaxed">{r.text}</p>
-                          <button className="flex items-center gap-1 text-xs text-gray-400 hover:text-gray-600 mt-1.5">
-                            <ThumbsUp className="h-3 w-3" />Helpful
-                          </button>
                         </div>
                       </div>
                     </div>
@@ -579,32 +668,33 @@ export default function TeacherDashboard() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="grid sm:grid-cols-2 gap-4">
-                  {[
-                    { title: "National Identity (NIN) Slip", status: "Verified", fileName: "NIN_Slip_Ade_Olawale.pdf", size: "1.4 MB" },
-                    { title: "B.Ed Mathematics Certificate", status: "Verified", fileName: "UNILAG_BEd_Certificate.pdf", size: "2.8 MB" },
-                    { title: "TRCN Teaching License", status: "Verified", fileName: "TRCN_License_2024.pdf", size: "980 KB" },
-                    { title: "Curriculum Vitae (CV)", status: "Verified", fileName: "CV_Ade_Olawale_2026.pdf", size: "620 KB" },
-                  ].map(doc => (
-                    <div key={doc.title} className="p-4 border rounded-xl bg-gray-50 flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <FileCheck className="h-8 w-8 text-green-600 flex-shrink-0" />
-                        <div>
-                          <p className="font-semibold text-sm text-gray-900">{doc.title}</p>
-                          <p className="text-xs text-gray-500 font-mono">{doc.fileName} • {doc.size}</p>
-                          <Badge className="bg-green-100 text-green-800 text-[10px] mt-1 border-green-200">
-                            {doc.status} ✅
-                          </Badge>
+                  {documents.map((doc: any) => {
+                    const title = ({ government_id: "National Identity (NIN) Slip", degree_cert: "Degree Certificate", trcn_license: "TRCN Teaching License", cv: "Curriculum Vitae (CV)" } as Record<string, string>)[doc.type];
+                    const statusClass = doc.status === "verified" ? "bg-green-100 text-green-800 border-green-200" : doc.status === "rejected" ? "bg-red-100 text-red-800 border-red-200" : "bg-yellow-100 text-yellow-800 border-yellow-200";
+                    return (
+                      <div key={doc.type} className="p-4 border rounded-xl bg-gray-50 flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                          {doc.uploaded ? <FileCheck className="h-8 w-8 text-green-600 flex-shrink-0" /> : <FileText className="h-8 w-8 text-gray-300 flex-shrink-0" />}
+                          <div>
+                            <p className="font-semibold text-sm text-gray-900">{title}</p>
+                            {doc.uploaded ? (
+                              <>
+                                <button className="text-xs text-blue-600 hover:underline font-mono text-left" onClick={() => openProtectedFile(doc.url).catch(e => toast.error(e.message))}>{doc.fileName} • {doc.size}</button>
+                                <div><Badge className={`text-[10px] mt-1 ${statusClass}`}>{doc.status}</Badge></div>
+                              </>
+                            ) : <p className="text-xs text-gray-500">Not uploaded</p>}
+                          </div>
                         </div>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => { setProfileTab("documents"); setShowProfileModal(true); }}
+                        >
+                          {doc.uploaded ? "Manage" : "Upload"}
+                        </Button>
                       </div>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => { setProfileTab("documents"); setShowProfileModal(true); }}
-                      >
-                        Manage
-                      </Button>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </CardContent>
             </Card>
@@ -612,12 +702,13 @@ export default function TeacherDashboard() {
         </Tabs>
       </div>
 
-      {showAvailability && <AvailabilityModal onClose={() => setShowAvailability(false)} />}
+      {showAvailability && <AvailabilityModal initial={dashboardData?.availabilitySlots || []} onClose={() => setShowAvailability(false)} onSaved={refetch} />}
       <UserProfileModal
         isOpen={showProfileModal}
-        onClose={() => setShowProfileModal(false)}
+        onClose={() => { setShowProfileModal(false); refetch(); }}
         role="teacher"
         defaultTab={profileTab}
+        onSave={() => refetch()}
       />
     </div>
   );

@@ -1,20 +1,25 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { Badge } from "../components/ui/badge";
+import { Progress } from "../components/ui/progress";
 import * as Dialog from "@radix-ui/react-dialog";
 import UserProfileModal from "../components/UserProfileModal";
 import {
   GraduationCap, CheckCircle, XCircle, Users, BookOpen, DollarSign,
   TrendingUp, AlertCircle, Star, MapPin, Clock, Eye, ChevronRight,
-  ArrowUpRight, ArrowDownRight, Wallet, CreditCard, BarChart2,
+  Wallet, CreditCard, BarChart2,
   UserCheck, UserX, X, Phone, Mail, Calendar, Award, Play,
   ShieldCheck, Ban, Download, Filter, Search, RefreshCw, FileCheck, FileText, Send
 } from "lucide-react";
 import { useApi } from "../../hooks/useApi";
+import { api, getToken, openProtectedFile } from "../../lib/apiClient";
+import { usePlatformConfig } from "../../lib/platform";
+import CourseCover from "../components/CourseCover";
+import LogoutButton from "../components/LogoutButton";
 import {
   AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer
@@ -23,7 +28,15 @@ import {
 // ── Isolated chart components (each must be its own component so recharts
 //    ChartLayoutContext instances don't share keys across chart siblings) ───────
 
-function RevenueAreaChart() {
+/** Shown in place of a chart when there is nothing to plot yet */
+function NoChartData({ height, text }: { height: number; text: string }) {
+  return <div style={{ height }} className="flex items-center justify-center text-sm text-gray-400 border border-dashed border-gray-200 rounded-lg">{text}</div>;
+}
+
+const hasValues = (rows: any[], keys: string[]) => rows.some(r => keys.some(k => Number(r[k]) > 0));
+
+function RevenueAreaChart({ monthlyRevenue }: { monthlyRevenue: any[] }) {
+  if (!hasValues(monthlyRevenue, ["tutoring", "courses"])) return <NoChartData height={220} text="No payments in the last 6 months yet" />;
   return (
     <ResponsiveContainer width="100%" height={220}>
       <AreaChart data={monthlyRevenue}>
@@ -49,7 +62,8 @@ function RevenueAreaChart() {
   );
 }
 
-function RevenuePieChart() {
+function RevenuePieChart({ revenueBreakdown }: { revenueBreakdown: any[] }) {
+  if (!hasValues(revenueBreakdown, ["value"])) return <NoChartData height={220} text="Revenue sources appear after the first payment" />;
   return (
     <ResponsiveContainer width="100%" height={220}>
       <PieChart>
@@ -65,7 +79,8 @@ function RevenuePieChart() {
   );
 }
 
-function CommissionBarChart() {
+function CommissionBarChart({ monthlyRevenue }: { monthlyRevenue: any[] }) {
+  if (!hasValues(monthlyRevenue, ["platform"])) return <NoChartData height={180} text="No commission earned yet" />;
   return (
     <ResponsiveContainer width="100%" height={180}>
       <BarChart data={monthlyRevenue}>
@@ -78,75 +93,6 @@ function CommissionBarChart() {
     </ResponsiveContainer>
   );
 }
-
-// ── Data ─────────────────────────────────────────────────────────────────────
-
-const monthlyRevenue = [
-  { month: "Jan", tutoring: 32000, courses: 14000, platform: 9200 },
-  { month: "Feb", tutoring: 41000, courses: 18000, platform: 11800 },
-  { month: "Mar", tutoring: 38000, courses: 21000, platform: 11800 },
-  { month: "Apr", tutoring: 52000, courses: 25000, platform: 15400 },
-  { month: "May", tutoring: 61000, courses: 29000, platform: 18000 },
-  { month: "Jun", tutoring: 74000, courses: 34000, platform: 21600 },
-];
-
-const revenueBreakdown = [
-  { name: "Live Tutoring (80/20)", value: 298000, color: "#16a34a" },
-  { name: "Course Sales (70/30)", value: 141000, color: "#2563eb" },
-  { name: "Late Fees & Other", value: 12000, color: "#d97706" },
-];
-
-const transactions = [
-  { id: "TXN-8821", date: "25 Jun 2026", type: "Course Purchase", user: "Mrs. Adaobi Okafor", amount: 15000, status: "completed", commission: 4500 },
-  { id: "TXN-8820", date: "25 Jun 2026", type: "Session Escrow", user: "Mr. Babatunde Ojo", amount: 8000, status: "held", commission: 1600 },
-  { id: "TXN-8819", date: "24 Jun 2026", type: "Teacher Payout", user: "Dr. Ngozi Eze", amount: -22400, status: "completed", commission: 0 },
-  { id: "TXN-8818", date: "24 Jun 2026", type: "Course Purchase", user: "Mr. Emeka Nwosu", amount: 12500, status: "completed", commission: 3750 },
-  { id: "TXN-8817", date: "23 Jun 2026", type: "Withdrawal", user: "Mrs. Fatima Musa", amount: -18000, status: "completed", commission: 0 },
-  { id: "TXN-8816", date: "23 Jun 2026", type: "Session Escrow", user: "Miss Temi Oladele", amount: 6000, status: "released", commission: 1200 },
-  { id: "TXN-8815", date: "22 Jun 2026", type: "Refund", user: "Mr. Chidi Obi", amount: -9000, status: "refunded", commission: -2700 },
-  { id: "TXN-8814", date: "22 Jun 2026", type: "Course Purchase", user: "Mrs. Grace Adeleke", amount: 18000, status: "completed", commission: 5400 },
-];
-
-const pendingWithdrawals = [
-  { id: "WD-441", teacher: "Mr. Taiwo Afolabi", subject: "Mathematics", amount: 34600, requestDate: "24 Jun 2026", bank: "GTBank ****4521" },
-  { id: "WD-440", teacher: "Mrs. Chinwe Udo", subject: "English", amount: 22000, requestDate: "23 Jun 2026", bank: "Zenith Bank ****7893" },
-  { id: "WD-439", teacher: "Dr. Yusuf Salami", subject: "Physics", amount: 51200, requestDate: "22 Jun 2026", bank: "First Bank ****2210" },
-  { id: "WD-438", teacher: "Miss Amaka Osei", subject: "Biology", amount: 18400, requestDate: "21 Jun 2026", bank: "Access Bank ****6644" },
-];
-
-const allTeachers = [
-  { id: 1, name: "Dr. Ngozi Eze", email: "ngozi.eze@example.com", phone: "+234 803 456 7890", subject: "Mathematics", location: "Lagos", rating: 4.9, students: 47, earnings: 284000, sessions: 312, status: "verified", joinDate: "15 Jan 2025", badge: "Expert", courses: 3, bio: "PhD Mathematics from University of Lagos. WAEC chief examiner with 12 years experience.", qualification: "PhD Mathematics, MSc Statistics" },
-  { id: 2, name: "Mr. Taiwo Afolabi", email: "taiwo.a@example.com", phone: "+234 806 789 0123", subject: "Physics", location: "Abuja", rating: 4.7, students: 31, earnings: 187000, sessions: 198, status: "verified", joinDate: "3 Mar 2025", badge: "Pro", courses: 2, bio: "BSc Physics (First Class), JAMB subject matter expert.", qualification: "BSc Physics (First Class)" },
-  { id: 3, name: "Mrs. Fatima Musa", email: "fatima.musa@example.com", phone: "+234 802 345 6789", subject: "Chemistry", location: "Kano", rating: 4.8, students: 28, earnings: 142000, sessions: 167, status: "verified", joinDate: "8 Feb 2025", badge: "Pro", courses: 1, bio: "Chemistry teacher at Federal Government College with WAEC training.", qualification: "MSc Chemistry, PGDE" },
-  { id: 4, name: "Mrs. Folake Adeyemi", email: "folake.adeyemi@example.com", phone: "+234 805 234 5678", subject: "Chemistry", location: "Ibadan", rating: 0, students: 0, earnings: 0, sessions: 0, status: "pending", joinDate: "23 Jun 2026", badge: "None", courses: 0, bio: "Secondary school chemistry teacher seeking to expand online.", qualification: "BSc Chemistry, PGDE" },
-  { id: 5, name: "Mr. Ibrahim Hassan", email: "ibrahim.hassan@example.com", phone: "+234 807 890 1234", subject: "Economics", location: "Abuja", rating: 0, students: 0, earnings: 0, sessions: 0, status: "pending", joinDate: "22 Jun 2026", badge: "None", courses: 0, bio: "Economist and secondary school teacher, 8 years experience.", qualification: "BSc Economics, MEd" },
-  { id: 6, name: "Miss Amaka Osei", email: "amaka.osei@example.com", phone: "+234 809 012 3456", subject: "Biology", location: "Port Harcourt", rating: 4.6, students: 19, earnings: 97000, sessions: 123, status: "verified", joinDate: "11 Apr 2025", badge: "Rising", courses: 1, bio: "Biology teacher specializing in WAEC/NECO exam preparation.", qualification: "BSc Biology, NCE" },
-];
-
-const allCourses = [
-  { id: 1, title: "SS3 Mathematics for WAEC & JAMB", teacher: "Dr. Ngozi Eze", subject: "Mathematics", price: 15000, enrolled: 234, rating: 4.9, modules: 8, lessons: 42, revenue: 2145000, status: "live", publishDate: "20 Feb 2025", thumbnail: "https://images.unsplash.com/photo-1509228468518-180dd4864904?w=120&h=80&fit=crop" },
-  { id: 2, title: "JAMB Physics Complete Prep", teacher: "Mr. Taiwo Afolabi", subject: "Physics", price: 12500, enrolled: 187, rating: 4.7, modules: 6, lessons: 34, revenue: 1487500, status: "live", publishDate: "15 Apr 2025", thumbnail: "https://images.unsplash.com/photo-1636466497217-26a8cbeaf0aa?w=120&h=80&fit=crop" },
-  { id: 3, title: "JSS1 Basic Science", teacher: "Mr. Tunde Balogun", subject: "Basic Science", price: 8000, enrolled: 0, rating: 0, modules: 4, lessons: 16, revenue: 0, status: "pending", publishDate: "22 Jun 2026", thumbnail: "https://images.unsplash.com/photo-1532094349884-543559b8bf18?w=120&h=80&fit=crop" },
-  { id: 4, title: "SS3 Chemistry for WAEC", teacher: "Mrs. Fatima Musa", subject: "Chemistry", price: 13500, enrolled: 142, rating: 4.8, modules: 5, lessons: 28, revenue: 1196100, status: "live", publishDate: "10 Mar 2025", thumbnail: "https://images.unsplash.com/photo-1603126857599-f6e157fa2fe6?w=120&h=80&fit=crop" },
-  { id: 5, title: "English Language Mastery", teacher: "Mrs. Chinwe Udo", subject: "English", price: 10000, enrolled: 198, rating: 4.6, modules: 7, lessons: 38, revenue: 1386000, status: "live", publishDate: "5 Mar 2025", thumbnail: "https://images.unsplash.com/photo-1455390582262-044cdead277a?w=120&h=80&fit=crop" },
-  { id: 6, title: "WAEC Biology Complete Guide", teacher: "Miss Amaka Osei", subject: "Biology", price: 11000, enrolled: 0, rating: 0, modules: 3, lessons: 12, revenue: 0, status: "pending", publishDate: "23 Jun 2026", thumbnail: "https://images.unsplash.com/photo-1530026405186-ed1f139313f8?w=120&h=80&fit=crop" },
-];
-
-const allStudents = [
-  { id: 1, name: "Chidi Obi", email: "chidi.obi@example.com", phone: "+234 811 234 5678", age: 16, grade: "SS3", parent: "Mr. Emmanuel Obi", location: "Lagos", joinDate: "10 Feb 2025", coursesEnrolled: 3, sessionsBooked: 24, totalSpent: 67500, progress: 78, lastActive: "Today", subjects: ["Mathematics", "Physics", "Chemistry"] },
-  { id: 2, name: "Amira Hassan", email: "amira.h@example.com", phone: "+234 802 345 6789", age: 14, grade: "JSS3", parent: "Mrs. Hauwa Hassan", location: "Abuja", joinDate: "5 Mar 2025", coursesEnrolled: 2, sessionsBooked: 12, totalSpent: 32000, progress: 65, lastActive: "Yesterday", subjects: ["English", "Basic Science"] },
-  { id: 3, name: "Temi Oladele", email: "temi.o@example.com", phone: "+234 806 789 0123", age: 17, grade: "SS3", parent: "Dr. Bolaji Oladele", location: "Ibadan", joinDate: "20 Jan 2025", coursesEnrolled: 4, sessionsBooked: 38, totalSpent: 124000, progress: 91, lastActive: "Today", subjects: ["Mathematics", "Physics", "Chemistry", "Biology"] },
-  { id: 4, name: "Fatimah Abdullahi", email: "fatimah.a@example.com", phone: "+234 808 901 2345", age: 15, grade: "SS2", parent: "Alhaji Usman Abdullahi", location: "Kano", joinDate: "14 Apr 2025", coursesEnrolled: 2, sessionsBooked: 8, totalSpent: 28500, progress: 42, lastActive: "3 days ago", subjects: ["English", "Economics"] },
-  { id: 5, name: "Emeka Nwosu", email: "emeka.n@example.com", phone: "+234 803 456 7890", age: 13, grade: "JSS2", parent: "Mrs. Ngozi Nwosu", location: "Port Harcourt", joinDate: "1 May 2025", coursesEnrolled: 1, sessionsBooked: 6, totalSpent: 14500, progress: 55, lastActive: "2 days ago", subjects: ["Basic Science"] },
-];
-
-const allParents = [
-  { id: 1, name: "Mr. Emmanuel Obi", email: "emmanuel.obi@example.com", phone: "+234 811 234 5678", location: "Lagos", joinDate: "10 Feb 2025", children: ["Chidi Obi"], totalSpent: 67500, activeSubscriptions: 2, lastPayment: "20 Jun 2026", paymentMethod: "Paystack Card ****4421", status: "active" },
-  { id: 2, name: "Mrs. Hauwa Hassan", email: "hauwa.hassan@example.com", phone: "+234 802 345 6789", location: "Abuja", joinDate: "5 Mar 2025", children: ["Amira Hassan"], totalSpent: 32000, activeSubscriptions: 1, lastPayment: "18 Jun 2026", paymentMethod: "Paystack Card ****7732", status: "active" },
-  { id: 3, name: "Dr. Bolaji Oladele", email: "bolaji.oladele@example.com", phone: "+234 806 789 0123", location: "Ibadan", joinDate: "20 Jan 2025", children: ["Temi Oladele"], totalSpent: 124000, activeSubscriptions: 3, lastPayment: "24 Jun 2026", paymentMethod: "Bank Transfer", status: "active" },
-  { id: 4, name: "Alhaji Usman Abdullahi", email: "usman.a@example.com", phone: "+234 808 901 2345", location: "Kano", joinDate: "14 Apr 2025", children: ["Fatimah Abdullahi"], totalSpent: 28500, activeSubscriptions: 1, lastPayment: "15 Jun 2026", paymentMethod: "Paystack Card ****9901", status: "active" },
-  { id: 5, name: "Mrs. Ngozi Nwosu", email: "ngozi.nwosu@example.com", phone: "+234 803 456 7890", location: "Port Harcourt", joinDate: "1 May 2025", children: ["Emeka Nwosu"], totalSpent: 14500, activeSubscriptions: 1, lastPayment: "10 Jun 2026", paymentMethod: "Paystack Card ****3312", status: "inactive" },
-];
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -187,43 +133,18 @@ function TeacherDetailModal({
   onPreviewDoc,
   onSendMessage,
 }: {
-  teacher: typeof allTeachers[0] | null;
+  teacher: any;
   onClose: () => void;
-  onApprove: (id: number) => void;
-  onReject: (id: number) => void;
-  onSuspend: (id: number) => void;
-  onReactivate: (id: number) => void;
-  onPreviewDoc: (doc: { title: string; fileName: string; size: string; status: string }) => void;
-  onSendMessage: (name: string) => void;
+  onApprove: (id: string) => void;
+  onReject: (id: string) => void;
+  onSuspend: (id: string) => void;
+  onReactivate: (id: string) => void;
+  onPreviewDoc: (doc: any) => void;
+  onSendMessage: (recipient: { name: string; userId: string }) => void;
 }) {
   if (!teacher) return null;
 
-  const docs = [
-    {
-      title: "Government Identification (NIN)",
-      fileName: `NIN_Slip_${teacher.name.replace(/[^a-zA-Z]/g, "")}.pdf`,
-      size: "1.4 MB",
-      status: teacher.status === "verified" ? "verified" : "pending",
-    },
-    {
-      title: "Academic Degree Certificate",
-      fileName: `${teacher.qualification.split(",")[0].replace(/\s+/g, "_")}_Cert.pdf`,
-      size: "2.8 MB",
-      status: teacher.status === "verified" ? "verified" : "pending",
-    },
-    {
-      title: "TRCN Teaching Accreditation License",
-      fileName: "TRCN_License_Registration.pdf",
-      size: "950 KB",
-      status: teacher.status === "verified" ? "verified" : "pending",
-    },
-    {
-      title: "Teaching Curriculum Vitae (CV)",
-      fileName: `CV_${teacher.name.replace(/[^a-zA-Z]/g, "")}_2026.pdf`,
-      size: "620 KB",
-      status: teacher.status === "verified" ? "verified" : "pending",
-    },
-  ];
+  const docs: any[] = teacher.documents || [];
 
   return (
     <Dialog.Root open onOpenChange={onClose}>
@@ -296,21 +217,28 @@ function TeacherDetailModal({
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-green-600" />
-                  <h3 className="font-semibold text-gray-900 text-sm">Submitted Verification Documents (4 of 4)</h3>
+                  <h3 className="font-semibold text-gray-900 text-sm">Submitted Verification Documents ({docs.length} of 4)</h3>
                 </div>
-                <Badge variant="outline" className={`text-xs ${teacher.status === "verified" ? "bg-green-50 text-green-700 border-green-200" : "bg-yellow-50 text-yellow-700 border-yellow-200"}`}>
-                  {teacher.status === "verified" ? "All Verified ✅" : "Pending Admin Review ⏳"}
-                </Badge>
+                {(() => {
+                  const awaiting = docs.filter(d => d.status === "pending").length;
+                  const allVerified = docs.length === 4 && docs.every(d => d.status === "verified");
+                  return (
+                    <Badge variant="outline" className={`text-xs ${allVerified ? "bg-green-50 text-green-700 border-green-200" : "bg-yellow-50 text-yellow-700 border-yellow-200"}`}>
+                      {allVerified ? "All Verified ✅" : awaiting ? `${awaiting} awaiting review ⏳` : teacher.status === "rejected" ? "Rejected" : "Incomplete"}
+                    </Badge>
+                  );
+                })()}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {docs.length === 0 && <p className="text-xs text-gray-500">No documents uploaded yet.</p>}
                 {docs.map(doc => (
-                  <div key={doc.title} className="p-3 bg-gray-50 border border-gray-200 rounded-lg flex items-center justify-between gap-2 hover:border-gray-300 transition-colors">
+                  <div key={doc.id} className="p-3 bg-gray-50 border border-gray-200 rounded-lg flex items-center justify-between gap-2 hover:border-gray-300 transition-colors">
                     <div className="flex items-center gap-2 min-w-0">
                       <FileCheck className="h-4 w-4 text-green-600 flex-shrink-0" />
                       <div className="min-w-0">
                         <p className="text-xs font-semibold text-gray-900 truncate">{doc.title}</p>
-                        <p className="text-[11px] font-mono text-gray-500 truncate">{doc.fileName} • {doc.size}</p>
+                        <p className="text-[11px] font-mono text-gray-500 truncate">{doc.fileName} • {doc.size} • {doc.status}</p>
                       </div>
                     </div>
                     <Button
@@ -328,7 +256,7 @@ function TeacherDetailModal({
 
             {/* Action Buttons */}
             <div className="pt-2 border-t border-gray-100">
-              {teacher.status === "pending" && (
+              {(teacher.status === "pending" || teacher.status === "rejected") && (
                 <div className="flex gap-3">
                   <Button
                     className="flex-1 bg-green-600 hover:bg-green-700 text-white font-semibold"
@@ -357,7 +285,7 @@ function TeacherDetailModal({
                   <Button
                     variant="outline"
                     className="text-blue-600 border-blue-200 hover:bg-blue-50 ml-auto"
-                    onClick={() => onSendMessage(teacher.name)}
+                    onClick={() => onSendMessage({ name: teacher.name, userId: teacher.userId })}
                   >
                     <Mail className="h-4 w-4 mr-1.5" />Send Message
                   </Button>
@@ -388,12 +316,13 @@ function CourseDetailModal({
   onRequestRevision,
   onUnpublish,
 }: {
-  course: typeof allCourses[0] | null;
+  course: any;
   onClose: () => void;
-  onApprove: (id: number) => void;
-  onRequestRevision: (id: number) => void;
-  onUnpublish: (id: number) => void;
+  onApprove: (id: string) => void;
+  onRequestRevision: (id: string) => void;
+  onUnpublish: (id: string) => void;
 }) {
+  const config = usePlatformConfig();
   if (!course) return null;
   return (
     <Dialog.Root open onOpenChange={onClose}>
@@ -401,7 +330,7 @@ function CourseDetailModal({
         <Dialog.Overlay className="fixed inset-0 bg-black/50 z-40 backdrop-blur-sm" />
         <Dialog.Content aria-describedby={undefined} className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white rounded-xl shadow-2xl">
           <div className="relative h-40 bg-gray-800 rounded-t-xl overflow-hidden">
-            <img src={course.thumbnail} alt={course.title} className="w-full h-full object-cover opacity-70" />
+            <CourseCover src={course.thumbnail} title={course.title} subject={course.subject} compact className="w-full h-full opacity-80" />
             <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent" />
             <button onClick={onClose} className="absolute top-4 right-4 text-white/80 hover:text-white bg-black/30 rounded-full p-1">
               <X className="h-5 w-5" />
@@ -415,7 +344,7 @@ function CourseDetailModal({
           <div className="p-6 space-y-6">
             <div className="flex items-center gap-3">
               <StatusBadge status={course.status} />
-              <span className="text-sm text-gray-500">Published {course.publishDate}</span>
+              <span className="text-sm text-gray-500">{course.status === "live" ? "Published" : "Updated"} {course.publishDate}</span>
             </div>
 
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -435,14 +364,21 @@ function CourseDetailModal({
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div className="flex items-center gap-2 text-gray-700"><BookOpen className="h-4 w-4 text-gray-400" />{course.modules} Modules</div>
               <div className="flex items-center gap-2 text-gray-700"><Play className="h-4 w-4 text-gray-400" />{course.lessons} Lessons</div>
-              {course.revenue > 0 && (
+              {course.revenue > 0 && config && (
                 <div className="flex items-center gap-2 text-gray-700">
                   <DollarSign className="h-4 w-4 text-gray-400" />
-                  Platform commission: {fmt(Math.round(course.revenue * 0.3))}
+                  Platform commission ({100 - config.courseSharePercent}%): {fmt(Math.round(course.revenue * (100 - config.courseSharePercent) / 100))}
                 </div>
               )}
             </div>
 
+            <Button variant="outline" className="w-full" asChild>
+              <Link to={`/learn/${course.id}`} target="_blank"><Eye className="h-4 w-4 mr-2" />Preview Course Content</Link>
+            </Button>
+
+            {course.revisionNote && course.status === "revision_needed" && (
+              <p className="text-sm bg-red-50 border border-red-100 text-red-700 rounded p-3">Revision requested: {course.revisionNote}</p>
+            )}
             {course.status === "pending" && (
               <div className="flex gap-3 pt-2">
                 <Button
@@ -484,12 +420,14 @@ function StudentDetailModal({
   onResetPassword,
   onSendMessage,
   onToggleSuspend,
+  onViewActivity,
 }: {
-  student: typeof allStudents[0] | null;
+  student: any;
+  onViewActivity: () => void;
   onClose: () => void;
-  onResetPassword: (name: string, email: string) => void;
-  onSendMessage: (name: string) => void;
-  onToggleSuspend: (id: number, name: string) => void;
+  onResetPassword: (userId: string, name: string) => void;
+  onSendMessage: (recipient: { name: string; userId: string }) => void;
+  onToggleSuspend: (id: string, name: string) => void;
 }) {
   if (!student) return null;
   return (
@@ -505,7 +443,7 @@ function StudentDetailModal({
                 </div>
                 <div>
                   <Dialog.Title className="text-xl font-bold text-white">{student.name}</Dialog.Title>
-                  <p className="text-blue-100 text-sm">{student.grade} · {student.location} · Age {student.age}</p>
+                  <p className="text-blue-100 text-sm">{student.grade} · {student.location}{student.username ? ` · @${student.username}` : ""}</p>
                 </div>
               </div>
               <button onClick={onClose} className="text-white/80 hover:text-white"><X className="h-5 w-5" /></button>
@@ -528,7 +466,7 @@ function StudentDetailModal({
             </div>
 
             <div className="space-y-3 text-sm">
-              <div className="flex items-center gap-2 text-gray-700"><Mail className="h-4 w-4 text-gray-400" />{student.email}</div>
+              <div className="flex items-center gap-2 text-gray-700"><Mail className="h-4 w-4 text-gray-400" />{student.email || "—"}</div>
               <div className="flex items-center gap-2 text-gray-700"><Phone className="h-4 w-4 text-gray-400" />{student.phone}</div>
               <div className="flex items-center gap-2 text-gray-700"><Users className="h-4 w-4 text-gray-400" />Parent: {student.parent}</div>
               <div className="flex items-center gap-2 text-gray-700"><Clock className="h-4 w-4 text-gray-400" />Last active: {student.lastActive}</div>
@@ -538,7 +476,8 @@ function StudentDetailModal({
             <div>
               <p className="text-sm font-medium text-gray-700 mb-2">Subjects</p>
               <div className="flex flex-wrap gap-2">
-                {student.subjects.map(s => (
+                {student.subjects.length === 0 && <span className="text-xs text-gray-400">None yet</span>}
+                {student.subjects.map((s: string) => (
                   <Badge key={s} variant="outline" className="text-xs">{s}</Badge>
                 ))}
               </div>
@@ -562,7 +501,7 @@ function StudentDetailModal({
                   size="sm"
                   variant="outline"
                   className="text-blue-600 border-blue-200 hover:bg-blue-50 justify-start"
-                  onClick={() => onResetPassword(student.name, student.email)}
+                  onClick={() => onResetPassword(student.userId, student.name)}
                 >
                   <UserCheck className="h-3.5 w-3.5 mr-1.5" />Reset Password
                 </Button>
@@ -570,7 +509,7 @@ function StudentDetailModal({
                   size="sm"
                   variant="outline"
                   className="text-purple-600 border-purple-200 hover:bg-purple-50 justify-start"
-                  onClick={() => onSendMessage(student.name)}
+                  onClick={() => onSendMessage({ name: student.name, userId: student.userId })}
                 >
                   <Mail className="h-3.5 w-3.5 mr-1.5" />Send Message
                 </Button>
@@ -578,17 +517,17 @@ function StudentDetailModal({
                   size="sm"
                   variant="outline"
                   className="text-orange-600 border-orange-200 hover:bg-orange-50 justify-start"
-                  onClick={() => toast.info(`Viewing live session & course progress for ${student.name}`)}
+                  onClick={onViewActivity}
                 >
                   <ShieldCheck className="h-3.5 w-3.5 mr-1.5" />View Activity
                 </Button>
                 <Button
                   size="sm"
                   variant="outline"
-                  className="text-red-600 border-red-200 hover:bg-red-50 justify-start"
-                  onClick={() => onToggleSuspend(student.id, student.name)}
+                  className={`justify-start ${student.status === "suspended" ? "text-green-600 border-green-200 hover:bg-green-50" : "text-red-600 border-red-200 hover:bg-red-50"}`}
+                  onClick={() => onToggleSuspend(student.userId, student.name)}
                 >
-                  <Ban className="h-3.5 w-3.5 mr-1.5" />Suspend Account
+                  <Ban className="h-3.5 w-3.5 mr-1.5" />{student.status === "suspended" ? "Re-activate Account" : "Suspend Account"}
                 </Button>
               </div>
             </div>
@@ -605,12 +544,14 @@ function ParentDetailModal({
   onResetPassword,
   onSendMessage,
   onToggleSuspend,
+  onViewPayments,
 }: {
-  parent: typeof allParents[0] | null;
+  parent: any;
+  onViewPayments: () => void;
   onClose: () => void;
-  onResetPassword: (name: string, email: string) => void;
-  onSendMessage: (name: string) => void;
-  onToggleSuspend: (id: number, name: string) => void;
+  onResetPassword: (userId: string, name: string) => void;
+  onSendMessage: (recipient: { name: string; userId: string }) => void;
+  onToggleSuspend: (id: string, name: string) => void;
 }) {
   if (!parent) return null;
   return (
@@ -639,7 +580,7 @@ function ParentDetailModal({
               {[
                 { label: "Children", value: parent.children.length },
                 { label: "Total Spent", value: fmt(parent.totalSpent) },
-                { label: "Active Plans", value: parent.activeSubscriptions },
+                { label: "Course Enrolments", value: parent.enrolments },
               ].map(s => (
                 <div key={s.label} className="bg-gray-50 rounded-lg p-3 text-center">
                   <p className="text-lg font-bold text-gray-900">{s.value}</p>
@@ -653,14 +594,13 @@ function ParentDetailModal({
               <div className="flex items-center gap-2 text-gray-700"><Phone className="h-4 w-4 text-gray-400" />{parent.phone}</div>
               <div className="flex items-center gap-2 text-gray-700"><MapPin className="h-4 w-4 text-gray-400" />{parent.location}</div>
               <div className="flex items-center gap-2 text-gray-700"><Calendar className="h-4 w-4 text-gray-400" />Joined {parent.joinDate}</div>
-              <div className="flex items-center gap-2 text-gray-700"><CreditCard className="h-4 w-4 text-gray-400" />{parent.paymentMethod}</div>
               <div className="flex items-center gap-2 text-gray-700"><Clock className="h-4 w-4 text-gray-400" />Last payment: {parent.lastPayment}</div>
             </div>
 
             <div>
               <p className="text-sm font-medium text-gray-700 mb-2">Children</p>
               <div className="flex flex-wrap gap-2">
-                {parent.children.map(c => (
+                {parent.children.map((c: string) => (
                   <span key={c} className="bg-purple-50 text-purple-700 text-xs px-3 py-1 rounded-full">{c}</span>
                 ))}
               </div>
@@ -674,7 +614,7 @@ function ParentDetailModal({
                   size="sm"
                   variant="outline"
                   className="text-blue-600 border-blue-200 hover:bg-blue-50 justify-start"
-                  onClick={() => onResetPassword(parent.name, parent.email)}
+                  onClick={() => onResetPassword(parent.userId, parent.name)}
                 >
                   <UserCheck className="h-3.5 w-3.5 mr-1.5" />Reset Password
                 </Button>
@@ -682,7 +622,7 @@ function ParentDetailModal({
                   size="sm"
                   variant="outline"
                   className="text-purple-600 border-purple-200 hover:bg-purple-50 justify-start"
-                  onClick={() => onSendMessage(parent.name)}
+                  onClick={() => onSendMessage({ name: parent.name, userId: parent.userId })}
                 >
                   <Mail className="h-3.5 w-3.5 mr-1.5" />Send Message
                 </Button>
@@ -691,7 +631,7 @@ function ParentDetailModal({
                     size="sm"
                     variant="outline"
                     className="text-red-600 border-red-200 hover:bg-red-50 justify-start"
-                    onClick={() => onToggleSuspend(parent.id, parent.name)}
+                    onClick={() => onToggleSuspend(parent.userId, parent.name)}
                   >
                     <Ban className="h-3.5 w-3.5 mr-1.5" />Suspend Account
                   </Button>
@@ -700,7 +640,7 @@ function ParentDetailModal({
                     size="sm"
                     variant="outline"
                     className="text-green-600 border-green-200 hover:bg-green-50 justify-start"
-                    onClick={() => onToggleSuspend(parent.id, parent.name)}
+                    onClick={() => onToggleSuspend(parent.userId, parent.name)}
                   >
                     <CheckCircle className="h-3.5 w-3.5 mr-1.5" />Activate Account
                   </Button>
@@ -709,7 +649,7 @@ function ParentDetailModal({
                   size="sm"
                   variant="outline"
                   className="text-orange-600 border-orange-200 hover:bg-orange-50 justify-start"
-                  onClick={() => toast.info(`Viewing Paystack escrow transactions for ${parent.name}`)}
+                  onClick={onViewPayments}
                 >
                   <CreditCard className="h-3.5 w-3.5 mr-1.5" />View Payments
                 </Button>
@@ -724,21 +664,44 @@ function ParentDetailModal({
 
 // ── Document Preview Modal (Admin Verification) ──────────────────────────────
 
+/** Loads a private document with the admin's token so it can be shown inline */
+function useProtectedPreview(url?: string) {
+  const [state, setState] = useState<{ url: string | null; type: string; error: string | null }>({ url: null, type: "", error: null });
+  useEffect(() => {
+    if (!url) return;
+    let objectUrl: string | null = null;
+    setState({ url: null, type: "", error: null });
+    fetch(url, { headers: { Authorization: `Bearer ${getToken()}` } })
+      .then(async res => {
+        if (!res.ok) throw new Error("This document could not be loaded");
+        const blob = await res.blob();
+        objectUrl = URL.createObjectURL(blob);
+        setState({ url: objectUrl, type: blob.type, error: null });
+      })
+      .catch(e => setState({ url: null, type: "", error: e.message }));
+    return () => { if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [url]);
+  return state;
+}
+
 function DocumentPreviewModal({
   doc,
   onClose,
   onApprove,
+  onReject,
 }: {
-  doc: { title: string; fileName: string; size: string; status: string } | null;
+  doc: any;
   onClose: () => void;
+  onReject?: () => void;
   onApprove?: () => void;
 }) {
+  const preview = useProtectedPreview(doc?.url);
   if (!doc) return null;
   return (
     <Dialog.Root open onOpenChange={onClose}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-black/60 z-[70] backdrop-blur-sm" />
-        <Dialog.Content aria-describedby={undefined} className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[70] w-full max-w-lg bg-white rounded-2xl p-6 shadow-2xl border">
+        <Dialog.Content aria-describedby={undefined} className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[70] w-[calc(100%-2rem)] max-w-2xl max-h-[92vh] overflow-y-auto bg-white rounded-2xl p-6 shadow-2xl border">
           <div className="flex items-center justify-between pb-4 border-b">
             <div>
               <Dialog.Title className="text-base font-bold text-gray-900">{doc.title}</Dialog.Title>
@@ -749,28 +712,37 @@ function DocumentPreviewModal({
             </button>
           </div>
 
-          <div className="my-6 bg-slate-50 border-2 border-dashed border-slate-300 rounded-xl p-8 flex flex-col items-center justify-center text-center">
-            <div className="w-16 h-16 rounded-full bg-green-100 flex items-center justify-center text-green-700 mb-3 shadow-inner">
-              <FileCheck className="h-8 w-8" />
+          <div className="my-4">
+            <div className="flex items-center gap-2 mb-2">
+              <StatusBadge status={doc.status === "verified" ? "verified" : doc.status === "rejected" ? "rejected" : "pending"} />
+              <span className="text-xs text-gray-500">Check the name, photo and details match the teacher's profile before verifying.</span>
             </div>
-            <p className="font-bold text-gray-800 text-sm">Official Credential Verification View</p>
-            <p className="text-xs text-gray-500 max-w-xs mt-1">Authentic government or institutional record uploaded by applicant.</p>
-            <div className="mt-4 flex items-center gap-2">
-              <Badge className="bg-green-100 text-green-800 border-green-200 text-xs">
-                File Size: {doc.size}
-              </Badge>
-              <Badge className="bg-blue-100 text-blue-800 border-blue-200 text-xs">
-                Status: {doc.status === "verified" ? "Verified ✅" : "Pending Admin Review ⏳"}
-              </Badge>
+            <div className="bg-slate-50 border rounded-xl overflow-hidden h-[55vh] flex items-center justify-center">
+              {preview.error ? (
+                <p className="text-sm text-red-600 px-6 text-center">{preview.error}</p>
+              ) : !preview.url ? (
+                <p className="text-sm text-gray-500">Loading document…</p>
+              ) : preview.type.startsWith("image/") ? (
+                <img src={preview.url} alt={doc.title} className="max-w-full max-h-full object-contain" />
+              ) : preview.type === "application/pdf" ? (
+                <iframe title={doc.title} src={preview.url} className="w-full h-full border-0" />
+              ) : (
+                <p className="text-sm text-gray-500 px-6 text-center">This file type can't be previewed here. Use "Open File" to view it.</p>
+              )}
             </div>
           </div>
 
-          <div className="flex items-center justify-between pt-3 border-t">
-            <Button variant="outline" size="sm" onClick={() => toast.success(`Downloading ${doc.fileName}...`)}>
-              <Download className="h-4 w-4 mr-1.5" /> Download File
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t">
+            <Button variant="outline" size="sm" onClick={() => openProtectedFile(doc.url).catch(e => toast.error(e.message))}>
+              <Download className="h-4 w-4 mr-1.5" /> Open File
             </Button>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button variant="outline" size="sm" onClick={onClose}>Close</Button>
+              {doc.status === "pending" && onReject && (
+                <Button variant="outline" size="sm" className="text-red-600 border-red-200 hover:bg-red-50" onClick={onReject}>
+                  <XCircle className="h-4 w-4 mr-1.5" /> Reject
+                </Button>
+              )}
               {doc.status !== "verified" && onApprove && (
                 <Button size="sm" className="bg-green-600 hover:bg-green-700 text-white" onClick={onApprove}>
                   <CheckCircle className="h-4 w-4 mr-1.5" /> Mark Document Verified
@@ -786,25 +758,36 @@ function DocumentPreviewModal({
 
 // ── Message Composer Modal ───────────────────────────────────────────────────
 
+const CHANNEL_LABEL: Record<string, string> = { in_app: "In-app", email: "Email", sms: "SMS" };
+
 function MessageComposerModal({
   recipient,
   onClose,
 }: {
-  recipient: string | null;
+  recipient: { name: string; userId: string } | null;
   onClose: () => void;
 }) {
   const [message, setMessage] = useState("");
-  const [channel, setChannel] = useState("all");
+  const [channel, setChannel] = useState<"in_app" | "email" | "sms" | "all">("in_app");
+  const [sending, setSending] = useState(false);
 
   if (!recipient) return null;
 
-  const handleSend = () => {
+  const handleSend = async () => {
     if (!message.trim()) {
       toast.error("Please enter a message to send");
       return;
     }
-    toast.success(`Notification dispatched to ${recipient} via ${channel === "all" ? "SMS (Termii) & In-App alert" : channel.toUpperCase()}!`);
-    onClose();
+    setSending(true);
+    try {
+      const res = await api.post<{ delivered: string[] }>("/admin/messages", { userId: recipient.userId, message, channel });
+      toast.success(`Message sent to ${recipient.name} by ${res.delivered.map(k => CHANNEL_LABEL[k]).join(", ")}`);
+      onClose();
+    } catch (e: any) {
+      toast.error(e.message);
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -815,7 +798,7 @@ function MessageComposerModal({
           <div className="flex items-center justify-between pb-3 border-b">
             <div>
               <Dialog.Title className="text-base font-bold text-gray-900">Send Direct Notification</Dialog.Title>
-              <p className="text-xs text-gray-500 mt-0.5">Recipient: <span className="font-semibold text-gray-800">{recipient}</span></p>
+              <p className="text-xs text-gray-500 mt-0.5">Recipient: <span className="font-semibold text-gray-800">{recipient.name}</span></p>
             </div>
             <button onClick={onClose} className="text-gray-400 hover:text-gray-700">
               <X className="h-5 w-5" />
@@ -824,19 +807,16 @@ function MessageComposerModal({
 
           <div className="my-4 space-y-3">
             <div>
-              <label className="text-xs font-semibold text-gray-700 mb-1 block">Delivery Channels</label>
-              <div className="grid grid-cols-3 gap-2 text-xs">
-                {["all", "sms", "email"].map(c => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setChannel(c)}
-                    className={`py-1.5 px-3 rounded-lg border font-medium capitalize ${channel === c ? "bg-green-50 border-green-600 text-green-700" : "border-gray-200 text-gray-600"}`}
-                  >
-                    {c === "all" ? "SMS + Email" : c.toUpperCase()}
+              <label className="text-xs font-semibold text-gray-700 mb-1 block">Delivery Channel</label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {(["in_app", "email", "sms", "all"] as const).map(c => (
+                  <button key={c} type="button" onClick={() => setChannel(c)}
+                    className={`text-xs py-2 rounded-lg border font-medium ${channel === c ? "bg-green-600 text-white border-green-600" : "bg-white text-gray-700 border-gray-200 hover:bg-gray-50"}`}>
+                    {c === "all" ? "All channels" : CHANNEL_LABEL[c]}
                   </button>
                 ))}
               </div>
+              <p className="text-[11px] text-gray-500 mt-1.5">Every message also appears under the bell on their dashboard. Students' email/SMS go to their parent.</p>
             </div>
 
             <div>
@@ -853,8 +833,8 @@ function MessageComposerModal({
 
           <div className="flex justify-end gap-2 pt-2 border-t">
             <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
-            <Button size="sm" className="bg-green-600 hover:bg-green-700 text-white" onClick={handleSend}>
-              <Send className="h-4 w-4 mr-1.5" /> Send Notification
+            <Button size="sm" className="bg-green-600 hover:bg-green-700 text-white" onClick={handleSend} disabled={sending}>
+              <Send className="h-4 w-4 mr-1.5" /> {sending ? "Sending…" : "Send Notification"}
             </Button>
           </div>
         </Dialog.Content>
@@ -863,126 +843,207 @@ function MessageComposerModal({
   );
 }
 
+// ── Student activity & parent payments ──────────────────────────────────────
+
+function RecordsShell({ title, subtitle, onClose, children }: { title: string; subtitle?: string; onClose: () => void; children: React.ReactNode }) {
+  return (
+    <Dialog.Root open onOpenChange={onClose}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 bg-black/50 z-[60] backdrop-blur-sm" />
+        <Dialog.Content aria-describedby={undefined} className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-[calc(100%-2rem)] max-w-2xl max-h-[85vh] overflow-y-auto bg-white rounded-2xl p-6 shadow-2xl border">
+          <div className="flex items-start justify-between pb-3 border-b mb-4">
+            <div>
+              <Dialog.Title className="text-base font-bold text-gray-900">{title}</Dialog.Title>
+              {subtitle && <p className="text-xs text-gray-500 mt-0.5">{subtitle}</p>}
+            </div>
+            <button onClick={onClose} className="text-gray-400 hover:text-gray-700"><X className="h-5 w-5" /></button>
+          </div>
+          {children}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+function StudentActivityModal({ studentId, onClose }: { studentId: string; onClose: () => void }) {
+  const { data, isLoading, error } = useApi<any>(`/admin/students/${studentId}/activity`);
+  return (
+    <RecordsShell title={data ? `${data.name} — Activity` : "Student Activity"} subtitle={data ? `Last active: ${data.lastActive}` : undefined} onClose={onClose}>
+      {isLoading && <p className="text-sm text-gray-500">Loading…</p>}
+      {error && <p className="text-sm text-red-600">{error.message}</p>}
+      {data && (
+        <div className="space-y-5 text-sm">
+          <section>
+            <h4 className="font-semibold text-gray-800 mb-2">Courses ({data.courses.length})</h4>
+            {data.courses.length === 0 && <p className="text-gray-500 text-xs">Not enrolled in any course.</p>}
+            {data.courses.map((c: any) => (
+              <div key={c.title} className="border rounded-lg p-3 mb-2">
+                <div className="flex justify-between gap-2"><span className="font-medium">{c.title}</span>{c.completed && <Badge className="bg-green-600 text-[10px]">Completed</Badge>}</div>
+                <p className="text-xs text-gray-500 mt-0.5">{c.lessonsDone}/{c.lessonsTotal} lessons · enrolled {c.enrolled} · last opened {c.lastAccessed}</p>
+                <Progress value={c.progress} className="h-1.5 mt-2" />
+              </div>
+            ))}
+          </section>
+          <section>
+            <h4 className="font-semibold text-gray-800 mb-2">Live Sessions ({data.sessions.length})</h4>
+            {data.sessions.length === 0 && <p className="text-gray-500 text-xs">No sessions booked.</p>}
+            {data.sessions.map((x: any) => (
+              <div key={x.id} className="flex justify-between items-center py-2 border-b last:border-0">
+                <span>{x.subject} <span className="text-gray-500">with {x.teacher}</span></span>
+                <span className="flex items-center gap-2 text-xs text-gray-500">{x.date}<StatusBadge status={x.status} /></span>
+              </div>
+            ))}
+          </section>
+          <section>
+            <h4 className="font-semibold text-gray-800 mb-2">Recently Completed Lessons</h4>
+            {data.recentLessons.length === 0 && <p className="text-gray-500 text-xs">No lessons completed yet.</p>}
+            {data.recentLessons.map((l: any, i: number) => (
+              <div key={i} className="flex justify-between py-1.5 text-xs border-b last:border-0"><span>{l.lesson} <span className="text-gray-400">· {l.course}</span></span><span className="text-gray-500">{l.at}</span></div>
+            ))}
+          </section>
+        </div>
+      )}
+    </RecordsShell>
+  );
+}
+
+function ParentPaymentsModal({ parentId, onClose }: { parentId: string; onClose: () => void }) {
+  const { data, isLoading, error } = useApi<any>(`/admin/parents/${parentId}/payments`);
+  return (
+    <RecordsShell title={data ? `${data.name} — Payments` : "Payments"} subtitle={data ? `Paid ${fmt(data.totalSpent)} · Refunded ${fmt(data.refunded)}` : undefined} onClose={onClose}>
+      {isLoading && <p className="text-sm text-gray-500">Loading…</p>}
+      {error && <p className="text-sm text-red-600">{error.message}</p>}
+      {data?.payments.length === 0 && <p className="text-sm text-gray-500">No payments yet.</p>}
+      <div className="space-y-2">
+        {data?.payments.map((p: any) => (
+          <div key={p.id} className="flex items-center justify-between gap-3 p-3 border rounded-lg text-sm">
+            <div className="min-w-0">
+              <p className="font-medium truncate">{p.description}</p>
+              <p className="text-xs text-gray-500">{p.type} · {p.date} · <span className="font-mono">{p.reference}</span></p>
+            </div>
+            <div className="text-right flex-shrink-0">
+              <p className="font-semibold">{fmt(p.amount)}</p>
+              <StatusBadge status={p.status} />
+            </div>
+          </div>
+        ))}
+      </div>
+    </RecordsShell>
+  );
+}
+
 // ── Main Component ────────────────────────────────────────────────────────────
 
 export default function AdminDashboard() {
-  const { data: dashboardData, isLoading } = useApi<any>('/admin/dashboard');
+  const { data: dashboardData, isLoading, refetch } = useApi<any>('/admin/dashboard');
 
-  const [teachers, setTeachers] = useState<any[]>(dashboardData?.teachers || allTeachers);
-  const [courses, setCourses] = useState<any[]>(dashboardData?.courses || allCourses);
-  const [students, setStudents] = useState<any[]>(dashboardData?.students || allStudents);
-  const [parents, setParents] = useState<any[]>(dashboardData?.parents || allParents);
-  const [withdrawals, setWithdrawals] = useState<any[]>(pendingWithdrawals);
-  const [disputes, setDisputes] = useState<any[]>([
-    { id: "DSP-021", type: "Session Quality", student: "Chidi Obi", teacher: "Mr. Taiwo Afolabi", amount: 8000, filed: "23 Jun 2026", priority: "high", status: "open" },
-    { id: "DSP-020", type: "Refund Request", student: "Fatimah Abdullahi", teacher: "Mrs. Chinwe Udo", amount: 10000, filed: "21 Jun 2026", priority: "medium", status: "open" },
-    { id: "DSP-019", type: "No-show", student: "Amira Hassan", teacher: "Dr. Yusuf Salami", amount: 12500, filed: "19 Jun 2026", priority: "low", status: "open" },
-  ]);
+  const teachers: any[] = dashboardData?.teachers || [];
+  const courses: any[] = dashboardData?.courses || [];
+  const students: any[] = dashboardData?.students || [];
+  const parents: any[] = dashboardData?.parents || [];
+  const withdrawals: any[] = dashboardData?.withdrawals || [];
+  const disputes: any[] = dashboardData?.disputes || [];
+  const transactions: any[] = dashboardData?.transactions || [];
+  const finance = dashboardData?.finance || { thisMonthRevenue: 0, platformEarnings: 0, escrowBalance: 0, pendingPayouts: 0 };
 
-  const [selectedTeacher, setSelectedTeacher] = useState<any | null>(null);
-  const [selectedCourse, setSelectedCourse] = useState<any | null>(null);
-  const [selectedStudent, setSelectedStudent] = useState<any | null>(null);
-  const [selectedParent, setSelectedParent] = useState<any | null>(null);
+  const [selectedTeacherId, setSelectedTeacherId] = useState<string | null>(null);
+  const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
+  const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
+  const [selectedParentId, setSelectedParentId] = useState<string | null>(null);
   const [selectedPreviewDoc, setSelectedPreviewDoc] = useState<any | null>(null);
-  const [selectedMessageRecipient, setSelectedMessageRecipient] = useState<string | null>(null);
+  const [selectedMessageRecipient, setSelectedMessageRecipient] = useState<{ name: string; userId: string } | null>(null);
+  const [activityStudentId, setActivityStudentId] = useState<string | null>(null);
+  const [paymentsParentId, setPaymentsParentId] = useState<string | null>(null);
   const [showAdminProfile, setShowAdminProfile] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
+  // Each list tab keeps its own search, so typing on one tab doesn't silently filter another
+  const [search, setSearch] = useState({ teachers: "", courses: "", students: "", parents: "" });
+  const [teacherStatus, setTeacherStatus] = useState("all");
+  const matches = (q: string, ...fields: (string | undefined)[]) => !q || fields.some(f => f?.toLowerCase().includes(q.toLowerCase()));
+  const [expandedDispute, setExpandedDispute] = useState<string | null>(null);
 
-  // Handler functions for actions
-  const handleApproveTeacher = (id: number) => {
-    setTeachers(prev => prev.map(t => t.id === id ? { ...t, status: "verified", badge: t.badge === "None" ? "Rising" : t.badge } : t));
-    setSelectedTeacher((prev: any) => prev && prev.id === id ? { ...prev, status: "verified" } : prev);
-    toast.success("Teacher approved & verified! Full tutoring and course publishing privileges granted.");
-  };
+  // Modals read from the latest dashboard data so they reflect changes after each action
+  const selectedTeacher = teachers.find(t => t.id === selectedTeacherId) ?? null;
+  const selectedCourse = courses.find(c => c.id === selectedCourseId) ?? null;
+  const selectedStudent = students.find(s => s.id === selectedStudentId) ?? null;
+  const selectedParent = parents.find(p => p.id === selectedParentId) ?? null;
 
-  const handleRejectTeacher = (id: number) => {
-    setTeachers(prev => prev.map(t => t.id === id ? { ...t, status: "rejected" } : t));
-    setSelectedTeacher((prev: any) => prev && prev.id === id ? { ...prev, status: "rejected" } : prev);
-    toast.error("Teacher application rejected.");
-  };
+  /** Runs an admin action, reports the outcome and reloads the dashboard */
+  async function act(call: () => Promise<any>, success: string, kind: "success" | "info" | "warning" | "error" = "success") {
+    try {
+      const res = await call();
+      toast[kind](success);
+      await refetch();
+      return res;
+    } catch (e: any) {
+      toast.error(e.message);
+    }
+  }
 
-  const handleSuspendTeacher = (id: number) => {
-    setTeachers(prev => prev.map(t => t.id === id ? { ...t, status: "suspended" } : t));
-    setSelectedTeacher((prev: any) => prev && prev.id === id ? { ...prev, status: "suspended" } : prev);
-    toast.warning("Teacher account has been suspended.");
-  };
+  const handleApproveTeacher = (id: string) => act(() => api.post(`/admin/teachers/${id}/approve`), "Teacher approved & verified! Full tutoring and course publishing privileges granted.");
+  const handleRejectTeacher = (id: string) => act(() => api.post(`/admin/teachers/${id}/reject`), "Teacher application rejected.", "error");
+  const handleSuspendTeacher = (id: string) => act(() => api.post(`/admin/users/${teachers.find(t => t.id === id)?.userId}/suspend`), "Teacher account has been suspended.", "warning");
+  const handleReactivateTeacher = (id: string) => act(() => api.post(`/admin/users/${teachers.find(t => t.id === id)?.userId}/activate`), "Teacher account has been re-activated.");
 
-  const handleReactivateTeacher = (id: number) => {
-    setTeachers(prev => prev.map(t => t.id === id ? { ...t, status: "verified" } : t));
-    setSelectedTeacher((prev: any) => prev && prev.id === id ? { ...prev, status: "verified" } : prev);
-    toast.success("Teacher account has been re-activated.");
-  };
-
-  const handleApproveDoc = (doc: any) => {
-    toast.success(`${doc.title} marked as officially verified ✅`);
+  const handleApproveDoc = async (doc: any) => {
+    await act(() => api.post(`/admin/documents/${doc.id}/verify`), `${doc.title} marked as officially verified ✅`);
     setSelectedPreviewDoc(null);
   };
 
-  const handleApproveCourse = (id: number) => {
-    setCourses(prev => prev.map(c => c.id === id ? { ...c, status: "live" } : c));
-    setSelectedCourse((prev: any) => prev && prev.id === id ? { ...prev, status: "live" } : prev);
-    toast.success("Course approved and published to live marketplace!");
+  const handleRejectDoc = async (doc: any) => {
+    await act(() => api.post(`/admin/documents/${doc.id}/reject`), `${doc.title} rejected — the teacher will be asked to re-upload`, "warning");
+    setSelectedPreviewDoc(null);
   };
 
-  const handleRequestRevision = (id: number) => {
-    setCourses(prev => prev.map(c => c.id === id ? { ...c, status: "revision_needed" } : c));
-    setSelectedCourse((prev: any) => prev && prev.id === id ? { ...prev, status: "revision_needed" } : prev);
-    toast.info("Course flagged for curriculum revision. Notification sent to teacher.");
+  const handleApproveCourse = (id: string) => act(() => api.post(`/admin/courses/${id}/approve`), "Course approved and published to live marketplace!");
+  const handleRequestRevision = (id: string) => {
+    const note = prompt("What should the teacher change? This is sent to them word for word.")?.trim();
+    if (note === undefined) return;
+    if (!note) { toast.error("Write the changes the teacher needs to make"); return; }
+    act(() => api.post(`/admin/courses/${id}/request-revision`, { note }), "Course flagged for revision. Notification sent to teacher.", "info");
+  };
+  const handleUnpublishCourse = (id: string) => act(() => api.post(`/admin/courses/${id}/unpublish`), "Course unpublished from live marketplace.", "warning");
+
+  const handleResetPassword = async (userId: string, name: string) => {
+    if (!confirm(`Reset ${name}'s password?`)) return;
+    try {
+      const res = await api.post(`/admin/users/${userId}/reset-password`);
+      toast.success(`Temporary password for ${name} (${res.login}): ${res.temporaryPassword}${res.emailed ? " — also emailed to them" : ""}`, {
+        duration: Infinity,
+        closeButton: true,
+        action: { label: "Copy", onClick: () => navigator.clipboard.writeText(res.temporaryPassword) },
+      });
+    } catch (e: any) {
+      toast.error(e.message);
+    }
   };
 
-  const handleUnpublishCourse = (id: number) => {
-    setCourses(prev => prev.map(c => c.id === id ? { ...c, status: "draft" } : c));
-    setSelectedCourse((prev: any) => prev && prev.id === id ? { ...prev, status: "draft" } : prev);
-    toast.warning("Course unpublished from live marketplace.");
+  const toggleSuspend = (userId: string, currentlySuspended: boolean) =>
+    act(() => api.post(`/admin/users/${userId}/${currentlySuspended ? "activate" : "suspend"}`), currentlySuspended ? "Account re-activated." : "Account suspended.", "info");
+  const handleToggleSuspendStudent = (userId: string) => toggleSuspend(userId, students.find(s => s.userId === userId)?.status === "suspended");
+  const handleToggleSuspendParent = (userId: string) => toggleSuspend(userId, parents.find(p => p.userId === userId)?.status === "suspended");
+
+  const handleApproveWithdrawal = async (id: string, amount: number, teacher: string) => {
+    if (!confirm(`Send ₦${amount.toLocaleString()} to ${teacher}'s bank account?`)) return;
+    const res = await act(() => api.post(`/admin/withdrawals/${id}/approve`), `Payout of ₦${amount.toLocaleString()} to ${teacher} sent to Paystack.`);
+    if (res?.status === "processing") toast.info("Paystack is sending the transfer. The teacher is notified when it lands.");
+  };
+  const handleHoldWithdrawal = (id: string, teacher: string) => act(() => api.post(`/admin/withdrawals/${id}/hold`), `Hold status updated for ${teacher}'s withdrawal.`, "warning");
+  const handleRejectWithdrawal = (id: string, teacher: string) => {
+    const reason = prompt(`Why are you rejecting ${teacher}'s withdrawal? The teacher will see this reason.`)?.trim();
+    if (reason === undefined) return;
+    if (!reason) { toast.error("Give the teacher a reason"); return; }
+    act(() => api.post(`/admin/withdrawals/${id}/reject`, { reason }), "Withdrawal rejected and funds returned to the teacher's balance.", "warning");
   };
 
-  const handleResetPassword = (name: string, email: string) => {
-    toast.success(`Secure password reset link dispatched to ${name} (${email}) via email & SMS.`);
+  const handleResolveDispute = (id: string, outcome: "release" | "refund", d: any) => {
+    const msg = outcome === "refund" ? `Refund ${fmt(d.amount)} to the parent of ${d.student}?` : `Release ${fmt(d.amount)} escrow to ${d.teacher}?`;
+    if (!confirm(msg)) return;
+    act(() => api.post(`/admin/disputes/${id}/resolve`, { outcome }), outcome === "refund" ? "Dispute resolved — parent refunded." : "Dispute resolved — escrow released to teacher.");
   };
 
-  const handleToggleSuspendStudent = (id: number) => {
-    setStudents(prev => prev.map(s => s.id === id ? { ...s, status: s.status === "suspended" ? "active" : "suspended" } : s));
-    setSelectedStudent((prev: any) => prev && prev.id === id ? { ...prev, status: prev.status === "suspended" ? "active" : "suspended" } : prev);
-    toast.info("Student account status updated.");
-  };
+  const stats = dashboardData?.stats || { totalRevenue: 0, platformCommission: 0, teacherPayouts: 0, pendingWithdrawals: 0, pendingTeachers: 0, pendingCourses: 0, activeDisputes: 0, totalStudents: 0, totalTeachers: 0, totalParents: 0 };
 
-  const handleToggleSuspendParent = (id: number) => {
-    setParents(prev => prev.map(p => p.id === id ? { ...p, status: p.status === "suspended" ? "active" : "suspended" } : p));
-    setSelectedParent((prev: any) => prev && prev.id === id ? { ...prev, status: prev.status === "suspended" ? "active" : "suspended" } : prev);
-    toast.info("Parent account status updated.");
-  };
-
-  const handleApproveWithdrawal = (id: string, amount: number, teacher: string) => {
-    setWithdrawals(prev => prev.filter(w => w.id !== id));
-    toast.success(`Payout of ₦${amount.toLocaleString()} approved for ${teacher}. Instant bank transfer queued.`);
-  };
-
-  const handleHoldWithdrawal = (id: string, teacher: string) => {
-    setWithdrawals(prev => prev.map(w => w.id === id ? { ...w, onHold: true } : w));
-    toast.warning(`Withdrawal ${id} for ${teacher} placed on compliance hold for bank verification.`);
-  };
-
-  const handleResolveDispute = (id: string, student: string, teacher: string) => {
-    setDisputes(prev => prev.filter(d => d.id !== id));
-    toast.success(`Dispute ${id} (${student} vs ${teacher}) marked resolved. Escrow released.`);
-  };
-
-  const handleReviewDispute = (id: string) => {
-    toast.info(`Reviewing live session logs, transcript, and chat evidence for dispute ${id}.`);
-  };
-
-  const stats = dashboardData?.stats || {
-    totalRevenue: 648000,
-    platformCommission: 124800,
-    teacherPayouts: 412000,
-    pendingWithdrawals: withdrawals.reduce((a, b) => a + b.amount, 0),
-    pendingTeachers: teachers.filter((t: any) => t.status === "pending").length,
-    pendingCourses: courses.filter((c: any) => c.status === "pending").length,
-    activeDisputes: disputes.length,
-    totalStudents: students.length,
-    totalTeachers: teachers.filter((t: any) => t.status === "verified").length,
-    totalParents: parents.length,
-  };
+  if (isLoading && !dashboardData) return <div className="min-h-screen flex items-center justify-center text-gray-500">Loading admin dashboard…</div>;
 
   const pendingTeachers = teachers.filter((t: any) => t.status === "pending");
   const pendingCourses = courses.filter((c: any) => c.status === "pending");
@@ -1010,13 +1071,11 @@ export default function AdminDashboard() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => toast.success("Dashboard data refreshed")}
+                onClick={() => refetch().then(() => toast.success("Dashboard data refreshed"))}
               >
                 <RefreshCw className="h-4 w-4 mr-1" />Refresh
               </Button>
-              <Button variant="outline" size="sm" asChild>
-                <Link to="/login">Logout</Link>
-              </Button>
+              <LogoutButton />
             </div>
           </div>
         </div>
@@ -1026,18 +1085,18 @@ export default function AdminDashboard() {
         <div className="flex items-center justify-between mb-8">
           <div>
             <h1 className="text-3xl font-bold text-gray-900">Admin Dashboard</h1>
-            <p className="text-gray-500 text-sm mt-1">Platform overview — 25 June 2026</p>
+            <p className="text-gray-500 text-sm mt-1">Platform overview — {new Date().toLocaleDateString("en-NG", { day: "numeric", month: "long", year: "numeric" })} · {stats.totalTeachers} verified teachers · {stats.totalParents} parents · {stats.totalStudents} students</p>
           </div>
         </div>
 
         {/* Top Stats */}
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
           {[
-            { label: "Total Revenue", value: fmt(stats.totalRevenue), icon: <DollarSign className="h-5 w-5" />, color: "text-green-600 bg-green-50", trend: "+18%" },
-            { label: "Platform Commission", value: fmt(stats.platformCommission), icon: <TrendingUp className="h-5 w-5" />, color: "text-blue-600 bg-blue-50", trend: "+12%" },
-            { label: "Teacher Payouts", value: fmt(stats.teacherPayouts), icon: <Wallet className="h-5 w-5" />, color: "text-purple-600 bg-purple-50", trend: null },
-            { label: "Pending Withdrawals", value: fmt(stats.pendingWithdrawals), icon: <CreditCard className="h-5 w-5" />, color: "text-orange-600 bg-orange-50", trend: null },
-            { label: "Active Disputes", value: stats.activeDisputes, icon: <AlertCircle className="h-5 w-5" />, color: "text-red-600 bg-red-50", trend: null },
+            { label: "Total Revenue", value: fmt(stats.totalRevenue), icon: <DollarSign className="h-5 w-5" />, color: "text-green-600 bg-green-50" },
+            { label: "Platform Commission", value: fmt(stats.platformCommission), icon: <TrendingUp className="h-5 w-5" />, color: "text-blue-600 bg-blue-50" },
+            { label: "Teacher Payouts", value: fmt(stats.teacherPayouts), icon: <Wallet className="h-5 w-5" />, color: "text-purple-600 bg-purple-50" },
+            { label: "Pending Withdrawals", value: fmt(stats.pendingWithdrawals), icon: <CreditCard className="h-5 w-5" />, color: "text-orange-600 bg-orange-50" },
+            { label: "Active Disputes", value: stats.activeDisputes, icon: <AlertCircle className="h-5 w-5" />, color: "text-red-600 bg-red-50" },
           ].map(s => (
             <Card key={s.label} className="border border-gray-200 shadow-sm">
               <CardContent className="pt-5 pb-4 px-4">
@@ -1045,11 +1104,6 @@ export default function AdminDashboard() {
                   <div>
                     <p className="text-xs text-gray-500 mb-1">{s.label}</p>
                     <p className="text-xl font-bold text-gray-900">{s.value}</p>
-                    {s.trend && (
-                      <p className="text-xs text-green-600 flex items-center gap-0.5 mt-1">
-                        <ArrowUpRight className="h-3 w-3" />{s.trend} this month
-                      </p>
-                    )}
                   </div>
                   <div className={`${s.color} p-2 rounded-lg`}>{s.icon}</div>
                 </div>
@@ -1065,7 +1119,7 @@ export default function AdminDashboard() {
               <TabsTrigger value="overview">Overview</TabsTrigger>
               <TabsTrigger value="finance">
                 Finance
-                <span className="ml-1.5 bg-green-600 text-white text-[10px] px-1.5 py-0.5 rounded-full">New</span>
+                {withdrawals.length > 0 && <span className="ml-1.5 bg-orange-500 text-white text-[10px] px-1.5 py-0.5 rounded-full">{withdrawals.length}</span>}
               </TabsTrigger>
               <TabsTrigger value="teachers">
                 Teachers
@@ -1079,7 +1133,7 @@ export default function AdminDashboard() {
               <TabsTrigger value="parents">Parents</TabsTrigger>
               <TabsTrigger value="disputes">
                 Disputes
-                <span className="ml-1.5 bg-red-500 text-white text-[10px] px-1.5 py-0.5 rounded-full">{stats.activeDisputes}</span>
+                {stats.activeDisputes > 0 && <span className="ml-1.5 bg-red-500 text-white text-[10px] px-1.5 py-0.5 rounded-full">{stats.activeDisputes}</span>}
               </TabsTrigger>
             </TabsList>
           </div>
@@ -1093,7 +1147,7 @@ export default function AdminDashboard() {
                   <CardDescription>Tutoring vs. course revenue</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <RevenueAreaChart />
+                  <RevenueAreaChart monthlyRevenue={dashboardData?.monthlyRevenue || []} />
                 </CardContent>
               </Card>
 
@@ -1103,7 +1157,7 @@ export default function AdminDashboard() {
                   <CardDescription>Breakdown by category</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <RevenuePieChart />
+                  <RevenuePieChart revenueBreakdown={dashboardData?.revenueBreakdown || []} />
                 </CardContent>
               </Card>
 
@@ -1112,7 +1166,7 @@ export default function AdminDashboard() {
                   <CardTitle className="text-base">Platform Commission Trend</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <CommissionBarChart />
+                  <CommissionBarChart monthlyRevenue={dashboardData?.monthlyRevenue || []} />
                 </CardContent>
               </Card>
             </div>
@@ -1124,21 +1178,15 @@ export default function AdminDashboard() {
               {/* Finance KPIs */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 {[
-                  { label: "This Month Revenue", value: fmt(108000), change: "+18%", up: true },
-                  { label: "Platform Earnings", value: fmt(21600), change: "+15%", up: true },
-                  { label: "Escrow Balance", value: fmt(48000), change: null, up: null },
-                  { label: "Pending Payouts", value: fmt(126200), change: null, up: null },
+                  { label: "This Month Revenue", value: fmt(finance.thisMonthRevenue) },
+                  { label: "Platform Earnings", value: fmt(finance.platformEarnings) },
+                  { label: "Escrow Balance", value: fmt(finance.escrowBalance) },
+                  { label: "Pending Payouts", value: fmt(finance.pendingPayouts) },
                 ].map(k => (
                   <Card key={k.label} className="border border-gray-200 shadow-sm">
                     <CardContent className="pt-4 px-4 pb-4">
                       <p className="text-xs text-gray-500">{k.label}</p>
                       <p className="text-2xl font-bold text-gray-900 mt-1">{k.value}</p>
-                      {k.change && (
-                        <p className={`text-xs flex items-center gap-0.5 mt-1 ${k.up ? "text-green-600" : "text-red-600"}`}>
-                          {k.up ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
-                          {k.change} vs last month
-                        </p>
-                      )}
                     </CardContent>
                   </Card>
                 ))}
@@ -1151,7 +1199,13 @@ export default function AdminDashboard() {
                     <CardTitle className="text-base">Recent Transactions</CardTitle>
                     <CardDescription>All platform financial activity</CardDescription>
                   </div>
-                  <Button variant="outline" size="sm">
+                  <Button variant="outline" size="sm" onClick={() => {
+                    const csv = ["Reference,Date,Type,User,Amount,Commission,Status", ...transactions.map(t => [t.id, t.date, t.type, t.user, t.amount, t.commission, t.status].map(v => `"${String(v).replace(/"/g, '""')}"`).join(","))].join("\n");
+                    const a = document.createElement("a");
+                    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+                    a.download = `naijateachers-transactions-${new Date().toISOString().slice(0, 10)}.csv`;
+                    a.click();
+                  }}>
                     <Download className="h-4 w-4 mr-1" />Export
                   </Button>
                 </CardHeader>
@@ -1169,6 +1223,7 @@ export default function AdminDashboard() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-50">
+                        {transactions.length === 0 && <tr><td colSpan={6} className="text-center py-8 text-gray-500">No transactions yet.</td></tr>}
                         {transactions.map(t => (
                           <tr key={t.id} className="hover:bg-gray-50 transition-colors">
                             <td className="px-4 py-3">
@@ -1197,7 +1252,7 @@ export default function AdminDashboard() {
                 <CardHeader className="flex flex-row items-center justify-between">
                   <div>
                     <CardTitle className="text-base">Pending Withdrawal Requests</CardTitle>
-                    <CardDescription>Process bi-weekly payouts — minimum ₦2,000</CardDescription>
+                    <CardDescription>Approving sends the money to the teacher's bank by Paystack Transfer</CardDescription>
                   </div>
                   <Badge className="bg-orange-100 text-orange-700 border-orange-200">{withdrawals.length} pending</Badge>
                 </CardHeader>
@@ -1218,18 +1273,18 @@ export default function AdminDashboard() {
                         {withdrawals.length === 0 ? (
                           <tr>
                             <td colSpan={6} className="text-center py-8 text-gray-500">
-                              No pending withdrawals. All payouts processed! 🎉
+                              No withdrawal requests waiting for review.
                             </td>
                           </tr>
                         ) : (
                           withdrawals.map(w => (
                             <tr key={w.id} className="hover:bg-gray-50 transition-colors">
-                              <td className="px-4 py-3 font-mono text-xs text-gray-400">{w.id}</td>
+                              <td className="px-4 py-3 font-mono text-xs text-gray-400">{w.ref}</td>
                               <td className="px-4 py-3">
                                 <p className="font-medium text-gray-900">{w.teacher}</p>
                                 <p className="text-xs text-gray-500">{w.subject}</p>
                               </td>
-                              <td className="px-4 py-3 text-gray-600">{w.bank}</td>
+                              <td className="px-4 py-3 text-gray-600">{w.bank}<p className="text-xs text-gray-400">{w.accountName}</p></td>
                               <td className="px-4 py-3 text-gray-500">{w.requestDate}</td>
                               <td className="px-4 py-3 text-right font-semibold text-gray-900">{fmt(w.amount)}</td>
                               <td className="px-4 py-3 text-right">
@@ -1248,6 +1303,14 @@ export default function AdminDashboard() {
                                     onClick={() => handleHoldWithdrawal(w.id, w.teacher)}
                                   >
                                     {w.onHold ? "On Hold" : "Hold"}
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-7 px-3 text-xs text-red-600 border-red-200 hover:bg-red-50"
+                                    onClick={() => handleRejectWithdrawal(w.id, w.teacher)}
+                                  >
+                                    Reject
                                   </Button>
                                 </div>
                               </td>
@@ -1271,11 +1334,21 @@ export default function AdminDashboard() {
                   <input
                     className="w-full pl-9 pr-4 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
                     placeholder="Search teachers..."
-                    value={searchQuery}
-                    onChange={e => setSearchQuery(e.target.value)}
+                    value={search.teachers}
+                    onChange={e => setSearch(prev => ({ ...prev, teachers: e.target.value }))}
                   />
                 </div>
-                <Button variant="outline" size="sm"><Filter className="h-4 w-4 mr-1" />Filter</Button>
+                <div className="flex items-center gap-1.5">
+                  <Filter className="h-4 w-4 text-gray-400" />
+                  <select value={teacherStatus} onChange={e => setTeacherStatus(e.target.value)} aria-label="Filter by status"
+                    className="border border-gray-200 rounded-lg text-sm py-2 px-2 focus:outline-none focus:ring-2 focus:ring-green-500">
+                    <option value="all">All statuses</option>
+                    <option value="pending">Pending review</option>
+                    <option value="verified">Verified</option>
+                    <option value="rejected">Rejected</option>
+                    <option value="suspended">Suspended</option>
+                  </select>
+                </div>
               </div>
 
               <Card>
@@ -1296,13 +1369,13 @@ export default function AdminDashboard() {
                       </thead>
                       <tbody className="divide-y divide-gray-50">
                         {teachers
-                          .filter(t => !searchQuery || t.name.toLowerCase().includes(searchQuery.toLowerCase()) || t.subject.toLowerCase().includes(searchQuery.toLowerCase()))
+                          .filter(t => (teacherStatus === "all" || t.status === teacherStatus) && matches(search.teachers, t.name, t.subject, t.email, t.location))
                           .map(t => (
                           <tr key={t.id} className="hover:bg-gray-50 transition-colors">
                             <td className="px-4 py-3">
                               <div className="flex items-center gap-3">
                                 <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center text-green-700 text-xs font-bold flex-shrink-0">
-                                  {t.name.split(" ").map(n => n[0]).join("").slice(0, 2)}
+                                  {t.name.split(" ").map((n: string) => n[0]).join("").slice(0, 2)}
                                 </div>
                                 <div>
                                   <p className="font-medium text-gray-900">{t.name}</p>
@@ -1317,7 +1390,7 @@ export default function AdminDashboard() {
                             <td className="px-4 py-3 text-right font-medium text-gray-900">{t.earnings > 0 ? fmt(t.earnings) : "—"}</td>
                             <td className="px-4 py-3 text-center"><StatusBadge status={t.status} /></td>
                             <td className="px-4 py-3 text-right">
-                              <Button size="sm" variant="outline" className="h-7 px-3 text-xs" onClick={() => setSelectedTeacher(t)}>
+                              <Button size="sm" variant="outline" className="h-7 px-3 text-xs" onClick={() => setSelectedTeacherId(t.id)}>
                                 <Eye className="h-3 w-3 mr-1" />View
                               </Button>
                             </td>
@@ -1340,8 +1413,8 @@ export default function AdminDashboard() {
                   <input
                     className="w-full pl-9 pr-4 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
                     placeholder="Search courses..."
-                    value={searchQuery}
-                    onChange={e => setSearchQuery(e.target.value)}
+                    value={search.courses}
+                    onChange={e => setSearch(prev => ({ ...prev, courses: e.target.value }))}
                   />
                 </div>
               </div>
@@ -1364,12 +1437,12 @@ export default function AdminDashboard() {
                       </thead>
                       <tbody className="divide-y divide-gray-50">
                         {courses
-                          .filter(c => !searchQuery || c.title.toLowerCase().includes(searchQuery.toLowerCase()) || c.teacher.toLowerCase().includes(searchQuery.toLowerCase()))
+                          .filter(c => matches(search.courses, c.title, c.teacher, c.subject))
                           .map(c => (
                           <tr key={c.id} className="hover:bg-gray-50 transition-colors">
                             <td className="px-4 py-3">
                               <div className="flex items-center gap-3">
-                                <img src={c.thumbnail} alt={c.title} className="w-12 h-8 object-cover rounded flex-shrink-0 bg-gray-100" />
+                                <CourseCover src={c.thumbnail} title={c.title} subject={c.subject} compact className="w-12 h-8 rounded flex-shrink-0 p-1.5" />
                                 <div>
                                   <p className="font-medium text-gray-900 line-clamp-1">{c.title}</p>
                                   <p className="text-xs text-gray-400">{c.modules}m · {c.lessons}l</p>
@@ -1383,7 +1456,7 @@ export default function AdminDashboard() {
                             <td className="px-4 py-3 text-center">{c.rating > 0 ? <span className="text-yellow-600">{c.rating} ★</span> : <span className="text-gray-400">—</span>}</td>
                             <td className="px-4 py-3 text-center"><StatusBadge status={c.status} /></td>
                             <td className="px-4 py-3 text-right">
-                              <Button size="sm" variant="outline" className="h-7 px-3 text-xs" onClick={() => setSelectedCourse(c)}>
+                              <Button size="sm" variant="outline" className="h-7 px-3 text-xs" onClick={() => setSelectedCourseId(c.id)}>
                                 <Eye className="h-3 w-3 mr-1" />View
                               </Button>
                             </td>
@@ -1406,8 +1479,8 @@ export default function AdminDashboard() {
                   <input
                     className="w-full pl-9 pr-4 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
                     placeholder="Search students..."
-                    value={searchQuery}
-                    onChange={e => setSearchQuery(e.target.value)}
+                    value={search.students}
+                    onChange={e => setSearch(prev => ({ ...prev, students: e.target.value }))}
                   />
                 </div>
               </div>
@@ -1431,17 +1504,17 @@ export default function AdminDashboard() {
                       </thead>
                       <tbody className="divide-y divide-gray-50">
                         {students
-                          .filter(s => !searchQuery || s.name.toLowerCase().includes(searchQuery.toLowerCase()))
+                          .filter(s => matches(search.students, s.name, s.username, s.parent))
                           .map(s => (
                           <tr key={s.id} className="hover:bg-gray-50 transition-colors">
                             <td className="px-4 py-3">
                               <div className="flex items-center gap-3">
                                 <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center text-blue-700 text-xs font-bold flex-shrink-0">
-                                  {s.name.split(" ").map(n => n[0]).join("").slice(0, 2)}
+                                  {s.name.split(" ").map((n: string) => n[0]).join("").slice(0, 2)}
                                 </div>
                                 <div>
                                   <p className="font-medium text-gray-900">{s.name}</p>
-                                  <p className="text-xs text-gray-400">Age {s.age}</p>
+                                  <p className="text-xs text-gray-400">{s.username ? `@${s.username}` : ""} · {s.parent}</p>
                                 </div>
                               </div>
                             </td>
@@ -1460,7 +1533,7 @@ export default function AdminDashboard() {
                             </td>
                             <td className="px-4 py-3 text-gray-500">{s.lastActive}</td>
                             <td className="px-4 py-3 text-right">
-                              <Button size="sm" variant="outline" className="h-7 px-3 text-xs" onClick={() => setSelectedStudent(s)}>
+                              <Button size="sm" variant="outline" className="h-7 px-3 text-xs" onClick={() => setSelectedStudentId(s.id)}>
                                 <Eye className="h-3 w-3 mr-1" />View
                               </Button>
                             </td>
@@ -1483,8 +1556,8 @@ export default function AdminDashboard() {
                   <input
                     className="w-full pl-9 pr-4 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
                     placeholder="Search parents..."
-                    value={searchQuery}
-                    onChange={e => setSearchQuery(e.target.value)}
+                    value={search.parents}
+                    onChange={e => setSearch(prev => ({ ...prev, parents: e.target.value }))}
                   />
                 </div>
               </div>
@@ -1498,7 +1571,7 @@ export default function AdminDashboard() {
                           <th className="text-left px-4 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Parent</th>
                           <th className="text-left px-4 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Location</th>
                           <th className="text-center px-4 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Children</th>
-                          <th className="text-center px-4 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Active Plans</th>
+                          <th className="text-center px-4 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Enrolments</th>
                           <th className="text-right px-4 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Total Spent</th>
                           <th className="text-left px-4 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Last Payment</th>
                           <th className="text-center px-4 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Status</th>
@@ -1507,13 +1580,13 @@ export default function AdminDashboard() {
                       </thead>
                       <tbody className="divide-y divide-gray-50">
                         {parents
-                          .filter(p => !searchQuery || p.name.toLowerCase().includes(searchQuery.toLowerCase()))
+                          .filter(p => matches(search.parents, p.name, p.email, p.phone))
                           .map(p => (
                           <tr key={p.id} className="hover:bg-gray-50 transition-colors">
                             <td className="px-4 py-3">
                               <div className="flex items-center gap-3">
                                 <div className="w-8 h-8 bg-purple-100 rounded-full flex items-center justify-center text-purple-700 text-xs font-bold flex-shrink-0">
-                                  {p.name.split(" ").map(n => n[0]).join("").slice(0, 2)}
+                                  {p.name.split(" ").map((n: string) => n[0]).join("").slice(0, 2)}
                                 </div>
                                 <div>
                                   <p className="font-medium text-gray-900">{p.name}</p>
@@ -1523,12 +1596,12 @@ export default function AdminDashboard() {
                             </td>
                             <td className="px-4 py-3 text-gray-600">{p.location}</td>
                             <td className="px-4 py-3 text-center text-gray-700">{p.children.length}</td>
-                            <td className="px-4 py-3 text-center text-gray-700">{p.activeSubscriptions}</td>
+                            <td className="px-4 py-3 text-center text-gray-700">{p.enrolments}</td>
                             <td className="px-4 py-3 text-right font-medium">{fmt(p.totalSpent)}</td>
                             <td className="px-4 py-3 text-gray-500">{p.lastPayment}</td>
                             <td className="px-4 py-3 text-center"><StatusBadge status={p.status} /></td>
                             <td className="px-4 py-3 text-right">
-                              <Button size="sm" variant="outline" className="h-7 px-3 text-xs" onClick={() => setSelectedParent(p)}>
+                              <Button size="sm" variant="outline" className="h-7 px-3 text-xs" onClick={() => setSelectedParentId(p.id)}>
                                 <Eye className="h-3 w-3 mr-1" />View
                               </Button>
                             </td>
@@ -1559,8 +1632,8 @@ export default function AdminDashboard() {
                   {disputes.length === 0 ? (
                     <div className="text-center py-10 text-gray-500 bg-gray-50 rounded-xl">
                       <CheckCircle className="h-10 w-10 text-green-600 mx-auto mb-2 opacity-80" />
-                      <p className="font-semibold text-gray-800">No active disputes!</p>
-                      <p className="text-xs text-gray-400 mt-1">All live sessions and tutor payments are settled and in good standing.</p>
+                      <p className="font-semibold text-gray-800">No open disputes</p>
+                      <p className="text-xs text-gray-400 mt-1">Disputes parents raise about a session appear here.</p>
                     </div>
                   ) : (
                     disputes.map(d => (
@@ -1568,7 +1641,7 @@ export default function AdminDashboard() {
                         <div className="flex items-start justify-between gap-4">
                           <div className="flex-1">
                             <div className="flex items-center gap-2 mb-2">
-                              <span className="font-mono text-xs text-gray-400">{d.id}</span>
+                              <span className="font-mono text-xs text-gray-400">{d.ref}</span>
                               <Badge variant="outline" className={d.priority === "high" ? "text-red-600 border-red-200" : d.priority === "medium" ? "text-orange-600 border-orange-200" : "text-gray-600"}>
                                 {d.priority} priority
                               </Badge>
@@ -1578,22 +1651,31 @@ export default function AdminDashboard() {
                               <span className="font-medium">{d.student}</span> vs <span className="font-medium">{d.teacher}</span>
                             </p>
                             <p className="text-xs text-gray-500 mt-1">Amount in dispute: <span className="font-medium text-gray-700">{fmt(d.amount)}</span> · Filed {d.filed}</p>
+                            {expandedDispute === d.id && <p className="text-sm text-gray-700 bg-gray-50 border rounded p-2 mt-2">“{d.reason}”</p>}
                           </div>
                           <div className="flex gap-2 flex-shrink-0">
                             <Button
                               size="sm"
                               className="h-7 px-3 text-xs bg-green-600 hover:bg-green-700 text-white"
-                              onClick={() => handleResolveDispute(d.id, d.student, d.teacher)}
+                              onClick={() => handleResolveDispute(d.id, "release", d)}
                             >
-                              Resolve
+                              Release to Teacher
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 px-3 text-xs text-red-600 border-red-200"
+                              onClick={() => handleResolveDispute(d.id, "refund", d)}
+                            >
+                              Refund Parent
                             </Button>
                             <Button
                               size="sm"
                               variant="outline"
                               className="h-7 px-3 text-xs"
-                              onClick={() => handleReviewDispute(d.id)}
+                              onClick={() => setExpandedDispute(expandedDispute === d.id ? null : d.id)}
                             >
-                              Review
+                              {expandedDispute === d.id ? "Hide" : "Review"}
                             </Button>
                           </div>
                         </div>
@@ -1611,19 +1693,19 @@ export default function AdminDashboard() {
       {selectedTeacher && (
         <TeacherDetailModal
           teacher={selectedTeacher}
-          onClose={() => setSelectedTeacher(null)}
+          onClose={() => setSelectedTeacherId(null)}
           onApprove={handleApproveTeacher}
           onReject={handleRejectTeacher}
           onSuspend={handleSuspendTeacher}
           onReactivate={handleReactivateTeacher}
-          onSendMessage={(name) => setSelectedMessageRecipient(name)}
+          onSendMessage={(r) => setSelectedMessageRecipient(r)}
           onPreviewDoc={(doc) => setSelectedPreviewDoc(doc)}
         />
       )}
       {selectedCourse && (
         <CourseDetailModal
           course={selectedCourse}
-          onClose={() => setSelectedCourse(null)}
+          onClose={() => setSelectedCourseId(null)}
           onApprove={handleApproveCourse}
           onRequestRevision={handleRequestRevision}
           onUnpublish={handleUnpublishCourse}
@@ -1632,21 +1714,25 @@ export default function AdminDashboard() {
       {selectedStudent && (
         <StudentDetailModal
           student={selectedStudent}
-          onClose={() => setSelectedStudent(null)}
+          onClose={() => setSelectedStudentId(null)}
           onResetPassword={handleResetPassword}
-          onSendMessage={(name) => setSelectedMessageRecipient(name)}
+          onSendMessage={(r) => setSelectedMessageRecipient(r)}
           onToggleSuspend={handleToggleSuspendStudent}
+          onViewActivity={() => setActivityStudentId(selectedStudent.id)}
         />
       )}
+      {activityStudentId && <StudentActivityModal studentId={activityStudentId} onClose={() => setActivityStudentId(null)} />}
       {selectedParent && (
         <ParentDetailModal
           parent={selectedParent}
-          onClose={() => setSelectedParent(null)}
+          onClose={() => setSelectedParentId(null)}
           onResetPassword={handleResetPassword}
-          onSendMessage={(name) => setSelectedMessageRecipient(name)}
+          onSendMessage={(r) => setSelectedMessageRecipient(r)}
           onToggleSuspend={handleToggleSuspendParent}
+          onViewPayments={() => setPaymentsParentId(selectedParent.id)}
         />
       )}
+      {paymentsParentId && <ParentPaymentsModal parentId={paymentsParentId} onClose={() => setPaymentsParentId(null)} />}
 
       {/* Document Inspector Modal */}
       {selectedPreviewDoc && (
@@ -1654,6 +1740,7 @@ export default function AdminDashboard() {
           doc={selectedPreviewDoc}
           onClose={() => setSelectedPreviewDoc(null)}
           onApprove={() => handleApproveDoc(selectedPreviewDoc)}
+          onReject={() => handleRejectDoc(selectedPreviewDoc)}
         />
       )}
 
