@@ -16,7 +16,7 @@ import {
   ShieldCheck, Ban, Download, Filter, Search, RefreshCw, FileCheck, FileText, Send
 } from "lucide-react";
 import { useApi } from "../../hooks/useApi";
-import { api, getToken, openProtectedFile } from "../../lib/apiClient";
+import { api, authHeader, openProtectedFile } from "../../lib/apiClient";
 import { usePlatformConfig } from "../../lib/platform";
 import CourseCover from "../components/CourseCover";
 import LogoutButton from "../components/LogoutButton";
@@ -671,7 +671,7 @@ function useProtectedPreview(url?: string) {
     if (!url) return;
     let objectUrl: string | null = null;
     setState({ url: null, type: "", error: null });
-    fetch(url, { headers: { Authorization: `Bearer ${getToken()}` } })
+    authHeader().then(headers => fetch(url, { headers }))
       .then(async res => {
         if (!res.ok) throw new Error("This document could not be loaded");
         const blob = await res.blob();

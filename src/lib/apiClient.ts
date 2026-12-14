@@ -1,3 +1,5 @@
+import { authClient, getAccessToken } from './auth';
+
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1';
 
 export class ApiError extends Error {
@@ -19,30 +21,35 @@ interface RequestOptions extends RequestInit {
 
 export type SessionUser = { id: string; email: string | null; username: string | null; role: string; name: string };
 
-/** "Keep me signed in" keeps the session in localStorage; otherwise it lives in sessionStorage and ends with the browser */
-const store = () => (sessionStorage.getItem('token') ? sessionStorage : localStorage);
-
-export function getToken() {
-  return store().getItem('token');
-}
-
+/**
+ * The signed-in app user (role, name) is kept in localStorage for routing. The session itself is Neon Auth's: requests carry its
+ * short-lived JWT from getAccessToken(), never a stored token.
+ */
 export function getSessionUser(): SessionUser | null {
-  try { return JSON.parse(store().getItem('user') || 'null'); } catch { return null; }
+  try { return JSON.parse(localStorage.getItem('user') || 'null'); } catch { return null; }
 }
 
-/** `remember` defaults to wherever the current session already lives */
-export function saveSession(token: string, user: SessionUser, remember?: boolean) {
-  const target = remember === undefined ? store() : remember ? localStorage : sessionStorage;
-  if (remember !== undefined) clearSession();
-  target.setItem('token', token);
-  target.setItem('user', JSON.stringify(user));
+export function saveSession(user: SessionUser) {
+  localStorage.setItem('user', JSON.stringify(user));
 }
 
 export function clearSession() {
   for (const s of [localStorage, sessionStorage]) {
-    s.removeItem('token');
     s.removeItem('user');
+    s.removeItem('token'); // from the old sign-in
   }
+}
+
+/** Ends the Neon Auth session and forgets the app user */
+export async function signOut() {
+  clearSession();
+  await authClient.signOut().catch(() => undefined);
+}
+
+/** Bearer header for the signed-in user (for fetches outside apiClient, such as protected files) */
+export async function authHeader(): Promise<Record<string, string>> {
+  const token = getSessionUser() ? await getAccessToken() : null;
+  return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
 export const dashboardPath = (role?: string | null) =>
@@ -57,9 +64,9 @@ function errorMessage(data: any) {
 export async function apiClient<T = any>(endpoint: string, options: RequestOptions = {}): Promise<T> {
   const { data, headers: customHeaders, ...restOptions } = options;
 
-  const token = getToken();
-
   const headers = new Headers(customHeaders);
+  // Only signed-in users carry a session; public pages don't ask Neon Auth for one
+  const token = headers.has('Authorization') || !getSessionUser() ? null : await getAccessToken();
   if (!headers.has('Content-Type') && !(data instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }
@@ -93,8 +100,8 @@ export async function apiClient<T = any>(endpoint: string, options: RequestOptio
 
   if (!response.ok) {
     // Expired or invalid session: send the user back to sign in
-    if (response.status === 401 && token) {
-      clearSession();
+    if (response.status === 401 && (token || headers.has('Authorization')) && getSessionUser()) {
+      await signOut();
       if (!window.location.hash.startsWith('#/login')) window.location.hash = '#/login';
     }
     throw new ApiError(response.status, errorMessage(responseData), responseData);
@@ -117,9 +124,29 @@ export const api = {
   },
 };
 
+type DirectTicket = { direct: true; uploadUrl: string; fields: Record<string, string>; maxBytes: number } | { direct: false };
+
+/**
+ * Uploads a lesson video. With Cloudinary the API hands out a signed ticket and the browser sends the file straight to Cloudinary,
+ * so large videos never pass through the API; otherwise it falls back to uploading through the API.
+ */
+export async function uploadVideo(file: File): Promise<{ url: string; size: string }> {
+  const ticket = await api.post<DirectTicket>('/uploads/video/direct');
+  if (!ticket.direct) return api.upload('/uploads/video', file);
+  const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)} MB`;
+  if (file.size > ticket.maxBytes) throw new ApiError(413, `Videos can be at most ${mb(ticket.maxBytes)} (this one is ${mb(file.size)})`);
+  const form = new FormData();
+  Object.entries(ticket.fields).forEach(([k, v]) => form.append(k, v));
+  form.append('file', file);
+  const res = await fetch(ticket.uploadUrl, { method: 'POST', body: form });
+  const body = await res.json().catch(() => null);
+  if (!res.ok || !body?.secure_url) throw new ApiError(res.status, body?.error?.message ? `Video upload failed: ${body.error.message}` : 'Video upload failed. Please try again.');
+  return { url: body.secure_url, size: mb(body.bytes ?? file.size) };
+}
+
 /** Opens a protected file (e.g. a verification document) in a new tab using the bearer token */
 export async function openProtectedFile(url: string) {
-  const res = await fetch(url, { headers: { Authorization: `Bearer ${getToken()}` } });
+  const res = await fetch(url, { headers: await authHeader() });
   if (!res.ok) throw new ApiError(res.status, 'Unable to open this file');
   const blob = await res.blob();
   window.open(URL.createObjectURL(blob), '_blank');

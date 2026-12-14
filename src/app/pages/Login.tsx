@@ -3,13 +3,12 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
-import { GraduationCap, Eye, EyeOff, ArrowRight, ShieldCheck, ArrowLeft } from "lucide-react";
+import { GraduationCap, Eye, EyeOff, ArrowRight, ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
-import { apiClient, dashboardPath, saveSession, SessionUser } from "../../lib/apiClient";
+import { ApiError, apiClient, dashboardPath, saveSession, signOut, SessionUser } from "../../lib/apiClient";
+import { authClient, authErrorMessage, getAccessToken, signInEmail } from "../../lib/auth";
 import { usePlatformConfig } from "../../lib/platform";
 
-type LoginResult = { accessToken: string; user: SessionUser } | { twoFactorRequired: true; challengeId: string; destination: string };
-type Challenge = { id: string; destination: string };
 
 export default function Login() {
   const navigate = useNavigate();
@@ -21,63 +20,49 @@ export default function Login() {
   const config = usePlatformConfig();
   const [remember, setRemember] = useState(true);
   const [mode, setMode] = useState<"login" | "forgot">("login");
-  const [challenge, setChallenge] = useState<Challenge | null>(null);
-  const [code, setCode] = useState("");
   const [resetEmail, setResetEmail] = useState("");
   const [resetSent, setResetSent] = useState<{ message: string } | null>(null);
 
-  const finish = (result: { accessToken: string; user: SessionUser }) => {
-    saveSession(result.accessToken, result.user, remember);
-    toast.success(`Welcome back, ${result.user.name.split(' ')[0]}!`);
+  /** Neon Auth session is open: load the app profile (role decides the dashboard) */
+  const finish = async () => {
+    const token = await getAccessToken();
+    let user: SessionUser;
+    try {
+      ({ user } = await apiClient<{ user: SessionUser }>('/auth/session', { headers: { Authorization: `Bearer ${token}` } }));
+    } catch (error: any) {
+      await signOut();
+      throw new Error(error instanceof ApiError && error.data?.code === 'PROFILE_REQUIRED'
+        ? 'No NaijaTeachers profile is linked to this sign-in. Create an account first.'
+        : error?.message || 'Unable to sign in');
+    }
+    saveSession(user);
+    toast.success(`Welcome back, ${user.name.split(' ')[0]}!`);
     const next = searchParams.get("next");
-    navigate(next && next.startsWith("/") ? next : dashboardPath(result.user.role));
+    navigate(next && next.startsWith("/") ? next : dashboardPath(user.role));
   };
 
-  const signIn = async (identifier: string, secret: string) => {
+  const run = async (action: () => Promise<void>, fallback: string) => {
     setLoading(true);
-    try {
-      const result = await apiClient<LoginResult>('/auth/login', { method: 'POST', data: { email: identifier, password: secret } });
-      if ("twoFactorRequired" in result) {
-        setChallenge({ id: result.challengeId, destination: result.destination });
-        setCode("");
-      } else finish(result);
-    } catch (error: any) {
-      toast.error(error?.message || 'Unable to sign in');
-    } finally {
-      setLoading(false);
-    }
+    try { await action(); } catch (error: any) { toast.error(error?.message || fallback); } finally { setLoading(false); }
   };
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
-    signIn(email, password);
+    run(async () => {
+      const { error } = await authClient.signIn.email({ email: signInEmail(email), password, rememberMe: remember });
+      if (error) throw new Error(authErrorMessage(error, 'Unable to sign in'));
+      await finish();
+    }, 'Unable to sign in');
   };
 
-  const handleVerify = async (e: React.FormEvent) => {
+  const handleForgot = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!challenge) return;
-    setLoading(true);
-    try {
-      finish(await apiClient('/auth/login/verify', { method: 'POST', data: { challengeId: challenge.id, code: code.trim() } }));
-    } catch (error: any) {
-      toast.error(error?.message || 'Could not verify the code');
-    } finally {
-      setLoading(false);
-    }
+    run(async () => {
+      const { error } = await authClient.requestPasswordReset({ email: resetEmail.trim().toLowerCase(), redirectTo: `${window.location.origin}/#/reset-password` });
+      if (error) throw new Error(authErrorMessage(error, 'Could not send the reset link'));
+      setResetSent({ message: 'If an account exists for that email, a reset link is on its way.' });
+    }, 'Could not send the reset link');
   };
-
-  const handleForgot = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    try {
-      setResetSent(await apiClient('/auth/forgot-password', { method: 'POST', data: { email: resetEmail.trim() } }));
-    } catch (error: any) {
-      toast.error(error?.message || 'Could not send the reset link');
-    } finally {
-      setLoading(false);
-    }
-  };
-
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-green-50 via-white to-blue-50 flex">
@@ -128,28 +113,7 @@ export default function Login() {
           </Link>
 
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8">
-            {challenge ? (
-              <form onSubmit={handleVerify} className="space-y-4">
-                <div className="flex items-center gap-3 mb-2">
-                  <div className="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center"><ShieldCheck className="h-5 w-5 text-green-700" /></div>
-                  <div>
-                    <h1 className="text-xl font-bold text-gray-900">Enter your sign-in code</h1>
-                    <p className="text-gray-500 text-sm">We sent a 6-digit code by {challenge.destination}.</p>
-                  </div>
-                </div>
-                <div>
-                  <Label htmlFor="code" className="text-sm font-medium text-gray-700">6-digit code</Label>
-                  <Input id="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ""))} className="mt-1.5 h-11 tracking-[0.5em] text-center text-lg font-mono" required />
-                </div>
-                <Button type="submit" className="w-full bg-green-600 hover:bg-green-700 h-11 text-base font-semibold" disabled={loading || code.length !== 6}>
-                  {loading ? "Verifying…" : "Verify & Sign In"}
-                </Button>
-                <div className="flex justify-between text-sm">
-                  <button type="button" onClick={() => setChallenge(null)} className="text-gray-500 hover:underline flex items-center gap-1"><ArrowLeft className="h-3.5 w-3.5" />Back</button>
-                  <button type="button" disabled={loading} onClick={() => signIn(email, password)} className="text-green-600 hover:underline">Send a new code</button>
-                </div>
-              </form>
-            ) : mode === "forgot" ? (
+            {mode === "forgot" ? (
               <div className="space-y-4">
                 <div>
                   <h1 className="text-2xl font-bold text-gray-900 mb-1">Reset your password</h1>

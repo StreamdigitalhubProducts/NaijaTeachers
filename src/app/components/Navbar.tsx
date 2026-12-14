@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { clearSession, dashboardPath, getSessionUser } from "../../lib/apiClient";
+import { dashboardPath, getSessionUser, signOut } from "../../lib/apiClient";
 import { Button } from "./ui/button";
 import { GraduationCap, ChevronDown, CheckCircle, Menu, X } from "lucide-react";
 import { useLanguage, LANGUAGES, LangCode } from "../context/LanguageContext";
@@ -13,7 +13,7 @@ export default function Navbar() {
   const location = useLocation();
   const navigate = useNavigate();
   const user = getSessionUser();
-  const logout = () => { clearSession(); navigate("/"); };
+  const logout = async () => { await signOut(); navigate("/"); };
 
   const pathname = location.pathname;
 

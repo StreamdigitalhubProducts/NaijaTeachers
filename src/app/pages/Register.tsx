@@ -9,6 +9,7 @@ import { GraduationCap, User, Users, Info } from "lucide-react";
 import { toast } from "sonner";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import { apiClient, dashboardPath, saveSession, SessionUser } from "../../lib/apiClient";
+import { authClient, authErrorMessage, getAccessToken } from "../../lib/auth";
 import { useReference } from "../../lib/platform";
 
 export default function Register() {
@@ -36,11 +37,24 @@ export default function Register() {
     const field = (name: string) => String(data.get(`${userType}-${name}`) || '') || undefined;
     setSubmitting(true);
     try {
-      const result = await apiClient<{ accessToken: string; user: SessionUser }>('/auth/register/' + userType, {
+      // 1. The sign-in itself lives in Neon Auth
+      const email = String(field('email') ?? '').trim().toLowerCase();
+      const name = `${field('firstname') ?? ''} ${field('lastname') ?? ''}`.trim();
+      const signUp = await authClient.signUp.email({ email, password, name });
+      if (signUp.error) {
+        // A retry after the profile step failed: the Neon Auth user exists, so sign in and carry on
+        const retry = signUp.error.code?.startsWith('USER_ALREADY_EXISTS') ? await authClient.signIn.email({ email, password }) : signUp;
+        if (retry.error) throw new Error(authErrorMessage(signUp.error, 'Unable to create your account'));
+      }
+      const token = await getAccessToken();
+      if (!token) throw new Error('Unable to start your session. Please sign in.');
+      // 2. The parent or teacher profile lives in the API, linked to that Neon Auth user
+      const result = await apiClient<{ user: SessionUser }>('/auth/register/' + userType, {
         method: 'POST',
-        data: { firstName: field('firstname'), lastName: field('lastname'), email: field('email'), phone: field('phone'), state: field('state'), subject: field('subject'), qualification: field('qualification'), password },
+        headers: { Authorization: `Bearer ${token}` },
+        data: { firstName: field('firstname'), lastName: field('lastname'), phone: field('phone'), state: field('state'), subject: field('subject'), qualification: field('qualification') },
       });
-      saveSession(result.accessToken, result.user);
+      saveSession(result.user);
       toast.success(userType === 'teacher' ? "Account created! Upload your documents to get verified." : "Account created! Add your child to get started.");
       navigate(dashboardPath(result.user.role));
     } catch (error: any) { toast.error(error?.message || 'Unable to register'); }

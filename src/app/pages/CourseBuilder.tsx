@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Badge } from "../components/ui/badge";
 import { GraduationCap, Upload, Plus, Trash2, Save, FileText, BookOpen, FileSpreadsheet, X, Loader2, CheckCircle2, Video, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
-import { api } from "../../lib/apiClient";
+import { api, uploadVideo } from "../../lib/apiClient";
 import { usePlatformConfig, useReference } from "../../lib/platform";
 
 type Lesson = { key: string; id?: string; title: string; description: string; videoUrl: string; durationSeconds: number; isPreview: boolean; uploading?: boolean };
@@ -120,7 +120,7 @@ export default function CourseBuilder() {
     if (!file || !target) return;
     updateLesson(target.m, target.l, { uploading: true });
     try {
-      const [duration, uploaded] = await Promise.all([videoDuration(file), api.upload("/uploads/video", file)]);
+      const [duration, uploaded] = await Promise.all([videoDuration(file), uploadVideo(file)]);
       updateLesson(target.m, target.l, { videoUrl: uploaded.url, durationSeconds: duration, uploading: false });
       toast.success(`Video uploaded (${uploaded.size})`);
     } catch (err: any) {
@@ -520,7 +520,7 @@ export default function CourseBuilder() {
               >
                 {materialUploading ? <Loader2 className="h-10 w-10 text-green-500 mx-auto mb-3 animate-spin" /> : <Upload className="h-10 w-10 text-gray-300 group-hover:text-green-500 mx-auto mb-3 transition-colors" />}
                 <p className="text-sm font-medium text-gray-600 mb-1">{materialUploading ? "Uploading…" : "Click to upload"}</p>
-                <p className="text-xs text-gray-400">Supported: PDF, DOC, DOCX, XLS, XLSX, PPT — Max 50 MB per file</p>
+                <p className="text-xs text-gray-400">Supported: PDF, DOC, DOCX, XLS, XLSX, PPT — Max 10 MB per file</p>
               </div>
 
               {materials.length > 0 && (
