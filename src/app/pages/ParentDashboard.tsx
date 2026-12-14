@@ -60,7 +60,7 @@ function AddChildModal({ onClose, onAdd }: { onClose: () => void; onAdd: (c: Chi
     if (!form.name.trim()) e.name = "Child's name is required";
     if (!form.grade) e.grade = "Select a grade level";
     if (!form.username.trim() || form.username.length < 4) e.username = "Username must be at least 4 characters";
-    if (!form.password || form.password.length < 6) e.password = "Password must be at least 6 characters";
+    if (!form.password || form.password.length < 8) e.password = "Password must be at least 8 characters";
     return e;
   }
 
@@ -147,7 +147,7 @@ function AddChildModal({ onClose, onAdd }: { onClose: () => void; onAdd: (c: Chi
                   <input
                     type={showPass ? "text" : "password"}
                     className={`w-full px-3 py-2.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500 font-mono ${errors.password ? "border-red-400 bg-red-50" : "border-gray-200"}`}
-                    placeholder="Min. 6 characters"
+                    placeholder="Min. 8 characters"
                     value={form.password}
                     onChange={e => setForm(p => ({ ...p, password: e.target.value }))}
                   />

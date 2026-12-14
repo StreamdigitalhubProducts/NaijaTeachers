@@ -5,9 +5,9 @@ import { toast } from "sonner";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
-import { api } from "../../lib/apiClient";
+import { authClient, authErrorMessage } from "../../lib/auth";
 
-/** Landing page for the emailed reset link (#/reset-password?token=…) */
+/** Landing page for the reset link Neon Auth emails (#/reset-password?token=…) */
 export default function ResetPassword() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -21,7 +21,9 @@ export default function ResetPassword() {
     if (password !== confirm) { toast.error("Passwords do not match"); return; }
     setLoading(true);
     try {
-      await api.post("/auth/reset-password", { token, password });
+      if (password.length < 8) throw new Error("Password must be at least 8 characters");
+      const { error } = await authClient.resetPassword({ newPassword: password, token });
+      if (error) throw new Error(error.code === 'INVALID_TOKEN' ? 'This reset link is invalid or has expired. Request a new one.' : authErrorMessage(error, 'Could not reset your password'));
       toast.success("Password changed. Sign in with your new password.");
       navigate("/login");
     } catch (err: any) {

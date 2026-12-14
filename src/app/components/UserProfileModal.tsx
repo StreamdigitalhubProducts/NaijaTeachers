@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
-import { api, getSessionUser, getToken, openProtectedFile, saveSession } from "../../lib/apiClient";
+import { api, authHeader, getSessionUser, openProtectedFile, saveSession } from "../../lib/apiClient";
+import { authClient, authErrorMessage } from "../../lib/auth";
 import { useReference } from "../../lib/platform";
 
 const fileSizeLabel = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
@@ -25,7 +26,6 @@ export interface UserProfileData {
   role: UserRole;
   avatar?: string;
   avatarUrl?: string | null;
-  twoFactorEnabled?: boolean;
   bio?: string;
   subject?: string;
   subjects?: string[];
@@ -92,7 +92,7 @@ function DocumentPreview({ url, title }: { url?: string; title: string }) {
   useEffect(() => {
     if (!url) return;
     let objectUrl: string | null = null;
-    fetch(url, { headers: { Authorization: `Bearer ${getToken()}` } })
+    authHeader().then(headers => fetch(url, { headers }))
       .then(async res => {
         if (!res.ok) throw new Error("This document could not be loaded");
         const blob = await res.blob();
@@ -145,12 +145,6 @@ export default function UserProfileModal({
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const [avatarUploading, setAvatarUploading] = useState(false);
 
-  // Two-factor sign-in: a pending enrolment challenge, the code typed, and the password to turn it off
-  const [tfa, setTfa] = useState<{ challengeId: string; destination: string } | null>(null);
-  const [tfaCode, setTfaCode] = useState("");
-  const [tfaBusy, setTfaBusy] = useState(false);
-  const [disablePassword, setDisablePassword] = useState("");
-
   const toProfile = (me: any): UserProfileData => ({
     ...me,
     role,
@@ -198,7 +192,7 @@ export default function UserProfileModal({
       const updated = toProfile(me);
       setProfile(updated);
       const session = getSessionUser();
-      if (session) saveSession(getToken()!, { ...session, name: updated.name });
+      if (session) saveSession({ ...session, name: updated.name });
       onSave?.(updated);
       toast.success("Profile updated successfully!");
       onClose();
@@ -225,45 +219,6 @@ export default function UserProfileModal({
     }
   };
 
-  const startTwoFactor = async () => {
-    setTfaBusy(true);
-    try {
-      setTfa(await api.post("/users/me/two-factor/start"));
-      setTfaCode("");
-    } catch (e: any) {
-      toast.error(e.message);
-    } finally {
-      setTfaBusy(false);
-    }
-  };
-
-  const confirmTwoFactor = async () => {
-    if (!tfa) return;
-    setTfaBusy(true);
-    try {
-      setProfile(toProfile(await api.post("/users/me/two-factor/enable", { challengeId: tfa.challengeId, code: tfaCode })));
-      setTfa(null);
-      toast.success("Two-factor sign-in is on. You'll be asked for a code each time you sign in.");
-    } catch (e: any) {
-      toast.error(e.message);
-    } finally {
-      setTfaBusy(false);
-    }
-  };
-
-  const disableTwoFactor = async () => {
-    setTfaBusy(true);
-    try {
-      setProfile(toProfile(await api.post("/users/me/two-factor/disable", { password: disablePassword })));
-      setDisablePassword("");
-      toast.success("Two-factor sign-in is off");
-    } catch (e: any) {
-      toast.error(e.message);
-    } finally {
-      setTfaBusy(false);
-    }
-  };
-
   const handlePasswordChange = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!passwords.current) {
@@ -279,7 +234,9 @@ export default function UserProfileModal({
       return;
     }
     try {
-      await api.post("/users/me/password", { current: passwords.current, newPassword: passwords.newPass });
+      // Passwords live in Neon Auth; signing out other devices is the safe default after a change
+      const { error } = await authClient.changePassword({ currentPassword: passwords.current, newPassword: passwords.newPass, revokeOtherSessions: true });
+      if (error) throw new Error(error.code === 'INVALID_PASSWORD' ? 'Current password is incorrect' : authErrorMessage(error, 'Could not change your password'));
       toast.success("Password changed successfully!");
       setPasswords({ current: "", newPass: "", confirmPass: "" });
     } catch (err: any) {
@@ -436,11 +393,13 @@ export default function UserProfileModal({
 
                     <div>
                       <label className="text-xs font-semibold text-gray-600 mb-1 block">Email Address</label>
+                      {/* The email is the Neon Auth sign-in, which can't be changed yet */}
                       <input
                         type="email"
-                        className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
+                        className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-gray-50 text-gray-500 cursor-not-allowed"
                         value={profile.email}
-                        onChange={e => handleInputChange("email", e.target.value)}
+                        readOnly
+                        title="Your sign-in email can't be changed yet. Contact support if you need a different one."
                       />
                     </div>
 
@@ -716,46 +675,6 @@ export default function UserProfileModal({
                     </Button>
                   </form>
 
-                  <div className="pt-4 border-t border-gray-100 space-y-3">
-                    <h4 className="text-sm font-bold text-gray-800">Two-Factor Sign-In</h4>
-                    <div className="p-3.5 bg-gray-50 rounded-xl border border-gray-200 space-y-3">
-                      <div className="flex items-center justify-between gap-3">
-                        <div>
-                          <p className="text-sm font-semibold text-gray-800">
-                            One-time code on every sign-in {profile.twoFactorEnabled && <Badge className="ml-1 bg-green-600 text-[10px]">On</Badge>}
-                          </p>
-                          <p className="text-xs text-gray-500">
-                            {profile.phone ? `Codes are sent by SMS to ${profile.phone}.` : profile.email ? `Codes are emailed to ${profile.email}. Add a phone number to get them by SMS instead.` : "Add a phone number to your profile first."}
-                          </p>
-                        </div>
-                        {!profile.twoFactorEnabled && !tfa && (
-                          <Button size="sm" variant="outline" disabled={tfaBusy || (!profile.phone && !profile.email)} onClick={startTwoFactor} className="border-green-600 text-green-700 hover:bg-green-50 flex-shrink-0">
-                            Turn On
-                          </Button>
-                        )}
-                      </div>
-
-                      {tfa && (
-                        <div className="space-y-2">
-                          <p className="text-xs text-gray-600">Enter the 6-digit code we sent by {tfa.destination}.</p>
-                          <div className="flex gap-2">
-                            <input inputMode="numeric" maxLength={6} value={tfaCode} onChange={e => setTfaCode(e.target.value.replace(/\D/g, ""))} placeholder="123456"
-                              className="w-32 border border-gray-200 rounded-lg px-3 py-2 text-sm font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-green-500" />
-                            <Button size="sm" className="bg-green-600 hover:bg-green-700" disabled={tfaBusy || tfaCode.length !== 6} onClick={confirmTwoFactor}>Confirm</Button>
-                            <Button size="sm" variant="ghost" onClick={() => setTfa(null)}>Cancel</Button>
-                          </div>
-                        </div>
-                      )}
-
-                      {profile.twoFactorEnabled && (
-                        <div className="flex gap-2 items-center">
-                          <input type="password" value={disablePassword} onChange={e => setDisablePassword(e.target.value)} placeholder="Your password"
-                            className="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
-                          <Button size="sm" variant="outline" disabled={tfaBusy || !disablePassword} onClick={disableTwoFactor} className="text-red-600 border-red-200 hover:bg-red-50">Turn Off</Button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
                 </TabsContent>
               </Tabs>
             </div>
